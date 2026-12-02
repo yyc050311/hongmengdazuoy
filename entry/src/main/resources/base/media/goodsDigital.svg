@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+  <defs>
+    <linearGradient id="digitalBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#EAF2FF"/>
+      <stop offset="1" stop-color="#C8DDFF"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#digitalBg)"/>
+  <circle cx="110" cy="95" r="32" fill="#FFFFFF" opacity="0.55"/>
+  <circle cx="500" cy="320" r="46" fill="#FFFFFF" opacity="0.35"/>
+  <g transform="translate(205 50)">
+    <rect x="0" y="0" width="190" height="300" rx="30" fill="#274690"/>
+    <rect x="10" y="12" width="170" height="276" rx="22" fill="#3A7AFE"/>
+    <rect x="35" y="45" width="120" height="12" rx="6" fill="#FFFFFF" opacity="0.85"/>
+    <rect x="35" y="70" width="80" height="8" rx="4" fill="#FFFFFF" opacity="0.55"/>
+    <circle cx="95" cy="145" r="42" fill="#FFFFFF" opacity="0.22"/>
+    <path d="M78 145 L92 159 L118 132" fill="none" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>
+    <rect x="55" y="220" width="80" height="10" rx="5" fill="#FFFFFF" opacity="0.7"/>
+    <circle cx="95" cy="270" r="10" fill="#FFFFFF" opacity="0.8"/>
+  </g>
+</svg>

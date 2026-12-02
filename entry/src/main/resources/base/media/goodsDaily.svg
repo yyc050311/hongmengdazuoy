@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+  <defs>
+    <linearGradient id="dailyBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF8E6"/>
+      <stop offset="1" stop-color="#FFE3A3"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#dailyBg)"/>
+  <circle cx="500" cy="75" r="42" fill="#FFFFFF" opacity="0.5"/>
+  <circle cx="80" cy="320" r="28" fill="#FFFFFF" opacity="0.4"/>
+  <g transform="translate(145 75)">
+    <rect x="0" y="120" width="300" height="140" rx="24" fill="#FF9F1C"/>
+    <rect x="20" y="95" width="260" height="45" rx="16" fill="#FFBF69"/>
+    <path d="M50 150 L50 235" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.65"/>
+    <path d="M250 150 L250 235" stroke="#FFFFFF" stroke-width="8" stroke-linecap="round" opacity="0.65"/>
+    <circle cx="150" cy="195" r="34" fill="#FFFFFF" opacity="0.75"/>
+    <path d="M133 195 L146 208 L170 181" fill="none" stroke="#FF6B35" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M300 145 C350 145 365 190 340 220" fill="none" stroke="#FF9F1C" stroke-width="22" stroke-linecap="round"/>
+  </g>
+</svg>

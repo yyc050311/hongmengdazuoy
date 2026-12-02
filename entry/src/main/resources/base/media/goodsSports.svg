@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+  <defs>
+    <linearGradient id="sportsBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#E9FAF0"/>
+      <stop offset="1" stop-color="#BDF0D2"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#sportsBg)"/>
+  <circle cx="500" cy="85" r="34" fill="#FFFFFF" opacity="0.55"/>
+  <circle cx="90" cy="320" r="24" fill="#FFFFFF" opacity="0.42"/>
+  <g transform="translate(180 55)">
+    <circle cx="120" cy="145" r="105" fill="#00B42A"/>
+    <circle cx="120" cy="145" r="105" fill="none" stroke="#067A24" stroke-width="7" opacity="0.35"/>
+    <path d="M120 40 L172 88 L152 153 L88 153 L68 88 Z" fill="#FFFFFF" opacity="0.85"/>
+    <path d="M120 40 L120 4" stroke="#FFFFFF" stroke-width="7" opacity="0.8"/>
+    <path d="M172 88 L225 66" stroke="#FFFFFF" stroke-width="7" opacity="0.8"/>
+    <path d="M152 153 L178 212" stroke="#FFFFFF" stroke-width="7" opacity="0.8"/>
+    <path d="M88 153 L62 212" stroke="#FFFFFF" stroke-width="7" opacity="0.8"/>
+    <path d="M68 88 L15 66" stroke="#FFFFFF" stroke-width="7" opacity="0.8"/>
+    <circle cx="120" cy="105" r="15" fill="#00B42A"/>
+  </g>
+</svg>

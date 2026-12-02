@@ -1,0 +1,6 @@
+# 混淆规则文件（本实验不开启混淆，release 构建时默认 enable=false）
+# 如需开启，请保留 Ability、页面等入口类的名称，避免运行时找不到页面。
+-enable-property-obfuscation
+-enable-toplevel-obfuscation
+-enable-filename-obfuscation
+-enable-export-obfuscation

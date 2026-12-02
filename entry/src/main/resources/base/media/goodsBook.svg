@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
+  <defs>
+    <linearGradient id="bookBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FFF1EA"/>
+      <stop offset="1" stop-color="#FFD8C2"/>
+    </linearGradient>
+  </defs>
+  <rect width="600" height="400" fill="url(#bookBg)"/>
+  <circle cx="500" cy="80" r="36" fill="#FFFFFF" opacity="0.45"/>
+  <circle cx="80" cy="330" r="24" fill="#FFFFFF" opacity="0.38"/>
+  <g transform="translate(150 85)">
+    <rect x="0" y="150" width="300" height="55" rx="12" fill="#FF6B35"/>
+    <rect x="25" y="105" width="270" height="55" rx="12" fill="#3A7AFE"/>
+    <rect x="55" y="60" width="235" height="55" rx="12" fill="#2EC4B6"/>
+    <rect x="80" y="72" width="160" height="8" rx="4" fill="#FFFFFF" opacity="0.78"/>
+    <rect x="80" y="90" width="110" height="8" rx="4" fill="#FFFFFF" opacity="0.5"/>
+    <circle cx="250" cy="30" r="18" fill="#FFB703"/>
+  </g>
+</svg>

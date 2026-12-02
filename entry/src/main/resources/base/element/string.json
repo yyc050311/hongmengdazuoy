@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "校园二手交易集市"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "校园二手交易集市入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "校园集市"
+    }
+  ]
+}
