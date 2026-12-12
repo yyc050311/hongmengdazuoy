@@ -1,12 +1,25 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
-import { DbMessages } from '../common/Constants';
+import { AppStrings, DbMessages } from '../common/Constants';
 import { Product, ProductTable } from '../model/Product';
+import { createDemoProducts } from './SeedData';
 
 /** 数据库文件名，只在初始化时使用一次 */
 const databaseName: string = 'campus_market.db';
 /** PRAGMA table_info 返回列名所在的字段 */
 const pragmaColumnName: string = 'name';
+
+/** 元数据表：记录演示数据是否已经初始化过 */
+const metaTableName: string = 'app_meta';
+const metaKeyColumn: string = 'metaKey';
+const metaValueColumn: string = 'metaValue';
+const demoSeedKey: string = 'demoSeedVersion';
+const demoSeedVersion: string = '1';
+const metaCreateTableSql: string =
+  `CREATE TABLE IF NOT EXISTS ${metaTableName} (` +
+    `${metaKeyColumn} TEXT PRIMARY KEY NOT NULL, ` +
+    `${metaValueColumn} TEXT NOT NULL` +
+  `)`;
 
 /**
  * RelationalStore 单例封装。
@@ -16,6 +29,14 @@ const pragmaColumnName: string = 'name';
  * 2. 再调用 insert/update/delete/query 等方法完成 CRUD。
  *
  * 所有方法均为异步，调用方需要 await 或 .then() 处理结果。
+ *
+ * 【录屏讲解点】
+ * - init / openStore：打开数据库并建表；
+ * - ensureProductColumns：旧表自动补列；
+ * - insertProduct / updateProduct / deleteProduct：完整 CRUD；
+ * - getProductsByFilter：关键词 LIKE + 分类 equalTo + 时间排序；
+ * - queryProducts：ResultSet 遍历与关闭；
+ * - seedDemoDataIfNeeded：首次安装补齐演示数据，app_meta 保证只执行一次。
  */
 export class RdbUtils {
   private static readonly instance: RdbUtils = new RdbUtils();
@@ -34,8 +55,10 @@ export class RdbUtils {
   }
 
   /**
-   * 初始化数据库并创建 product 表。
-   * 重复调用是安全的：已经初始化完成时会直接返回。
+   * 【讲解点】初始化数据库并创建 product 表。
+   * - rdbStore 已存在时直接返回；
+   * - initTask 防止多个页面同时初始化；
+   * - 初始化失败时清空 initTask，允许下一次重试。
    */
   async init(context: common.Context): Promise<void> {
     if (this.rdbStore !== null) {
@@ -54,7 +77,11 @@ export class RdbUtils {
     }
   }
 
-  /** 打开数据库并执行建表 SQL */
+  /**
+   * 【讲解点】打开数据库：
+   * 数据库名 campus_market.db，securityLevel 为 S1；
+   * 建表使用 CREATE TABLE IF NOT EXISTS，随后检查旧表字段。
+   */
   private async openStore(context: common.Context): Promise<void> {
     const config: relationalStore.StoreConfig = {
       name: databaseName,
@@ -65,12 +92,99 @@ export class RdbUtils {
     await store.executeSql(ProductTable.createTableSql);
     // 兼容已经用旧版本建过表的设备：CREATE TABLE IF NOT EXISTS 不会补新列
     await this.ensureProductColumns(store);
+    await store.executeSql(metaCreateTableSql);
     this.rdbStore = store;
+
+    // 演示数据只在新安装或分类缺失时补齐，失败后清空 rdbStore 允许下次重试
+    try {
+      await this.seedDemoDataIfNeeded();
+    } catch (error) {
+      this.rdbStore = null;
+      throw error as Error;
+    }
   }
 
   /**
-   * 检查 product 表是否包含新增字段。
-   * 旧版本数据库只有基础字段时，通过 ALTER TABLE 补齐，已有数据不会丢失。
+   * 【讲解点】首次运行时补齐演示商品：
+   * - app_meta 中已有 demoSeedVersion，说明已经初始化过，直接返回；
+   * - 逐个检查五个分类，只为“一个商品都没有”的分类写入 2 件演示数据；
+   * - 写入和标记在同一个事务里完成，避免只插入一半；
+   * - 标记一旦落库，即使用户之后删除商品，重启也不会再自动写回，删除结果得以保留。
+   */
+  private async seedDemoDataIfNeeded(): Promise<void> {
+    const seededVersion: string = await this.readMeta(demoSeedKey);
+    if (seededVersion.length > 0) {
+      return;
+    }
+
+    const existingProducts: Product[] = await this.getAllProducts();
+    const existingCategories: string[] = [];
+    existingProducts.forEach((product: Product) => {
+      if (existingCategories.indexOf(product.category) < 0) {
+        existingCategories.push(product.category);
+      }
+    });
+
+    const missingCategories: string[] = [];
+    AppStrings.categories.forEach((category: string) => {
+      if (existingCategories.indexOf(category) < 0) {
+        missingCategories.push(category);
+      }
+    });
+
+    const store: relationalStore.RdbStore = this.requireStore();
+    if (missingCategories.length === 0) {
+      // 已有数据的旧安装：只记录标记，不重复插入
+      await this.writeMeta(demoSeedKey, demoSeedVersion);
+      return;
+    }
+
+    const demoProducts: Product[] = createDemoProducts();
+    store.beginTransaction();
+    try {
+      for (const product of demoProducts) {
+        if (missingCategories.indexOf(product.category) >= 0) {
+          await this.insertProduct(product);
+        }
+      }
+      await this.writeMeta(demoSeedKey, demoSeedVersion);
+      store.commit();
+      console.info(`[CampusMarket] 演示数据初始化完成，补充分类数=${missingCategories.length}`);
+    } catch (error) {
+      store.rollBack();
+      throw error as Error;
+    }
+  }
+
+  /** 读取元数据；不存在时返回空字符串 */
+  private async readMeta(key: string): Promise<string> {
+    const resultSet: relationalStore.ResultSet = await this.requireStore().querySql(
+      `SELECT ${metaValueColumn} FROM ${metaTableName} WHERE ${metaKeyColumn} = ?`,
+      [key]
+    );
+    try {
+      if (resultSet.goToNextRow()) {
+        return resultSet.getString(resultSet.getColumnIndex(metaValueColumn));
+      }
+      return '';
+    } finally {
+      resultSet.close();
+    }
+  }
+
+  /** 写入或覆盖一条元数据 */
+  private async writeMeta(key: string, value: string): Promise<void> {
+    await this.requireStore().executeSql(
+      `INSERT OR REPLACE INTO ${metaTableName} ` +
+      `(${metaKeyColumn}, ${metaValueColumn}) VALUES (?, ?)`,
+      [key, value]
+    );
+  }
+
+  /**
+   * 【讲解点】旧表迁移：
+   * CREATE TABLE IF NOT EXISTS 不会给旧表补列，所以先用 PRAGMA table_info 读列名；
+   * 如果缺少 condition 或 isFreeShipping，就执行 ALTER TABLE 补齐，旧数据不丢。
    */
   private async ensureProductColumns(store: relationalStore.RdbStore): Promise<void> {
     const resultSet: relationalStore.ResultSet =
@@ -108,7 +222,8 @@ export class RdbUtils {
   }
 
   /**
-   * 新增商品。
+   * 【讲解点】新增：buildInsertValues 组装 ValuesBucket，
+   * 再调用 RdbStore.insert；返回值是 SQLite 自增主键。
    * @returns 新商品的自增 id
    */
   async insertProduct(product: Product): Promise<number> {
@@ -119,8 +234,8 @@ export class RdbUtils {
   }
 
   /**
-   * 根据商品 id 更新商品信息。
-   * 注意：不会修改 createdAt，保证发布时间不变。
+   * 【讲解点】更新：RdbPredicates.equalTo(id) 定位记录，
+   * ValuesBucket 只包含可编辑字段，不修改 createdAt。
    * @returns 受影响的行数
    */
   async updateProduct(product: Product): Promise<number> {
@@ -137,7 +252,7 @@ export class RdbUtils {
   }
 
   /**
-   * 根据 id 删除商品。
+   * 【讲解点】删除：同样用 id 谓词定位，不执行手写 SQL。
    * @returns 受影响的行数，0 表示没有找到该商品
    */
   async deleteProduct(id: number): Promise<number> {
@@ -203,8 +318,11 @@ export class RdbUtils {
   }
 
   /**
-   * 首页联合查询：标题关键词 + 分类。
-   * 两个条件同时存在时按 AND 组合；传入空字符串表示不限制该条件。
+   * 【讲解点】首页联合查询：标题关键词 + 分类。
+   * - 关键词：predicates.like(title, '%关键词%')
+   * - 分类：predicates.equalTo(category, 分类)
+   * - 排序：orderByDesc(createdAt)
+   * 两个条件同时存在时默认按 AND 组合；空字符串表示不限制该条件。
    */
   async getProductsByFilter(keyword: string, categoryFilter: string): Promise<Product[]> {
     const trimmedKeyword: string = keyword.trim();
@@ -225,7 +343,11 @@ export class RdbUtils {
     return await this.queryProducts(predicates);
   }
 
-  /** 执行查询并把 ResultSet 转成 Product 数组 */
+  /**
+   * 【讲解点】查询结果转换：
+   * RdbStore.query 返回 ResultSet，需要 goToNextRow 逐行读取；
+   * 无论成功还是异常，finally 中都必须 close，避免游标和资源泄漏。
+   */
   private async queryProducts(predicates: relationalStore.RdbPredicates): Promise<Product[]> {
     const resultSet: relationalStore.ResultSet =
       await this.requireStore().query(predicates, ProductTable.allColumns);
@@ -241,7 +363,10 @@ export class RdbUtils {
     return products;
   }
 
-  /** 从当前结果行读取一个 Product 对象 */
+  /**
+   * 【讲解点】SQLite 布尔值转换：
+   * 数据库 isSold/isFreeShipping 存 INTEGER，读取时用 === 1 转回 boolean。
+   */
   private readProduct(resultSet: relationalStore.ResultSet): Product {
     const product: Product = {
       id: resultSet.getLong(resultSet.getColumnIndex(ProductTable.id)),
@@ -267,7 +392,11 @@ export class RdbUtils {
     return values;
   }
 
-  /** 更新时使用的字段集合：不包含 createdAt */
+  /**
+   * 【讲解点】ValuesBucket 组装：
+   * 列名全部来自 ProductTable；boolean 写入前转成 0/1；
+   * 更新时不包含 createdAt，避免覆盖原发布时间。
+   */
   private buildUpdateValues(product: Product): relationalStore.ValuesBucket {
     const values: relationalStore.ValuesBucket = {};
     values[ProductTable.title] = product.title.trim();

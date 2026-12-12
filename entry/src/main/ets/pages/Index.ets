@@ -29,6 +29,13 @@ interface QuoteResponse {
  * 3. 支持网格/列表两种布局切换；
  * 4. 点击商品进入详情页，并通过路由参数传递 productId；
  * 5. 顶部通过 HTTP 请求第三方名言接口，失败时显示兜底文案。
+ *
+ * 【录屏讲解点】
+ * - loadProducts + getProductsByFilter：首页查库、关键词和分类筛选；
+ * - buildProductGrid + buildProductList：Grid 与 List 两种商品布局；
+ * - onProductClick + pageMap：Navigation + NavPathStack 带参组件导航；
+ * - openPage：Router 页面路由；
+ * - loadQuote：Network Kit 请求、异常处理和本地兜底。
  */
 @Entry
 @Component
@@ -70,6 +77,10 @@ struct Index {
     this.loadProducts();
   }
 
+  /**
+   * 【讲解点】页面生命周期：离开页面时释放正在进行的网络请求，
+   * 并用 isActive 防止异步回调更新已经销毁的页面。
+   */
   aboutToDisappear(): void {
     this.isActive = false;
     if (this.quoteRequest !== null) {
@@ -86,13 +97,16 @@ struct Index {
     this.isLoading = true;
     this.errorMessage = '';
     try {
+      // 【讲解点】页面自己初始化数据库，避免依赖 EntryAbility 的异步初始化时序。
       const context: common.Context = getContext(this) as common.Context;
       await this.rdbUtils.init(context);
 
+      // 【讲解点】“全部”表示不过滤，其他分类作为数据库 equalTo 条件传入。
       let categoryFilter: string = '';
       if (this.selectedCategory !== AppStrings.allCategories) {
         categoryFilter = this.selectedCategory;
       }
+      // 【讲解点】关键词 LIKE + 分类 equalTo + createdAt 倒序，由 RdbUtils 统一执行。
       this.products = await this.rdbUtils.getProductsByFilter(this.keyword, categoryFilter);
       console.info(`[CampusMarket] loadProducts count=${this.products.length}`);
     } catch (error) {
@@ -117,6 +131,8 @@ struct Index {
     const request: http.HttpRequest = http.createHttp();
     this.quoteRequest = request;
     try {
+      // 【讲解点】HarmonyOS 原生网络请求使用 Network Kit 的 http，不是浏览器 fetch。
+      // 这里设置 5 秒超时，避免接口异常时页面一直等待。
       const response: http.HttpResponse = await request.request(AppConfig.quoteApiUrl, {
         method: http.RequestMethod.GET,
         connectTimeout: AppConfig.networkTimeout,
@@ -126,11 +142,13 @@ struct Index {
       if (!this.isActive) {
         return;
       }
+      // 【讲解点】状态码不是 200 时不信任响应体，直接走本地兜底。
       if (response.responseCode !== http.ResponseCode.OK) {
         this.useQuoteFallback();
         return;
       }
 
+      // 【讲解点】只取名言和来源两个字段，解析失败会被 catch 捕获。
       const body: string = response.result as string;
       const quote: QuoteResponse = JSON.parse(body) as QuoteResponse;
       if (quote.hitokoto !== undefined && quote.hitokoto.length > 0) {
@@ -145,7 +163,7 @@ struct Index {
         this.useQuoteFallback();
       }
     } finally {
-      // 页面销毁时 aboutToDisappear 可能已经释放过该请求
+      // 【讲解点】网络请求对象用完必须销毁；如果页面已销毁则不重复销毁。
       if (this.quoteRequest === request) {
         request.destroy();
         this.quoteRequest = null;
@@ -174,7 +192,11 @@ struct Index {
     this.loadProducts();
   }
 
-  /** 组件导航：把 productId 作为参数压入 NavPathStack，打开详情 NavDestination */
+  /**
+   * 【讲解点】组件导航：
+   * 把 productId 包装成 ProductIdParams，通过 NavPathStack 推入详情页；
+   * 参数不是全局变量，详情页会从 Navigation 上下文中读取。
+   */
   private onProductClick(product: Product): void {
     const params: ProductIdParams = {
       productId: product.id
@@ -182,7 +204,10 @@ struct Index {
     this.pageStack.pushPathByName(AppRoutes.productDetail, params);
   }
 
-  /** Navigation 的目标页面映射 */
+  /**
+   * 【讲解点】Navigation 页面映射：
+   * 路由名 productDetail 对应 ProductDetail 这个 NavDestination 组件。
+   */
   @Builder
   pageMap(name: string) {
     if (name === AppRoutes.productDetail) {
@@ -190,7 +215,10 @@ struct Index {
     }
   }
 
-  /** 统一处理路由跳转，失败时打印日志方便定位问题 */
+  /**
+   * 【讲解点】Router 页面路由：
+   * 发布、我的发布、编辑仍使用 Router；和上面的 Navigation 形成对比。
+   */
   private async openPage(url: string, params: ProductIdParams | null = null): Promise<void> {
     try {
       if (params === null) {
@@ -212,13 +240,30 @@ struct Index {
     return options;
   }
 
+  /** 是否存在搜索词或分类筛选 */
+  private hasActiveFilters(): boolean {
+    return this.keyword.trim().length > 0 ||
+      this.selectedCategory !== AppStrings.allCategories;
+  }
+
   /** 无数据时根据是否存在筛选条件显示不同文案 */
   private getEmptyText(): string {
-    if (this.keyword.trim().length > 0 ||
-      this.selectedCategory !== AppStrings.allCategories) {
+    if (this.hasActiveFilters()) {
       return AppStrings.emptySearchResult;
     }
     return AppStrings.emptyProducts;
+  }
+
+  /** 清除关键词和分类筛选，恢复全部商品 */
+  private clearFilters(): void {
+    this.keyword = '';
+    this.selectedCategory = AppStrings.allCategories;
+    this.loadProducts();
+  }
+
+  /** 空态直接去发布 */
+  private openPublish(): void {
+    this.openPage(AppRoutes.publish);
   }
 
   build() {
@@ -233,13 +278,18 @@ struct Index {
     .backgroundColor(AppColors.background)
   }
 
-  /** 首页主体内容，外层由 Navigation 容器承载 */
+  /**
+   * 【讲解点】首页整体布局顺序：
+   * Hero → 名言卡 → 分类栏 → 推荐标题 → 商品视图 → 悬浮底部栏。
+   * 外层 Navigation 只负责组件导航，不改变首页本身的布局。
+   */
   @Builder
   buildHomeContent() {
     Column() {
-      this.buildHeader()
+      this.buildHeroHeader()
       this.buildQuoteCard()
       this.buildCategoryBar()
+      this.buildSectionHeader()
 
       if (this.isLoading) {
         this.buildLoadingState()
@@ -260,47 +310,27 @@ struct Index {
     .backgroundColor(AppColors.background)
   }
 
-  /** 顶部：标题、视图切换、搜索框 */
+  /**
+   * 【讲解点】首页 Hero 和搜索：
+   * 渐变背景、标题、副标题来自 Constants；TextInput 负责关键词输入，
+   * 搜索按钮和键盘搜索键都调用 onSearch，最终由 loadProducts 查库。
+   */
   @Builder
-  buildHeader() {
-    Column({ space: AppSizes.smallGap }) {
-      Row() {
+  buildHeroHeader() {
+    Column({ space: AppSizes.sectionGap }) {
+      Column({ space: AppSizes.tinyGap }) {
         Text(AppStrings.homeTitle)
-          .fontSize(AppSizes.fontHeadline)
+          .fontSize(AppSizes.fontHero)
           .fontWeight(FontWeight.Bold)
-          .fontColor(AppColors.textPrimary)
+          .fontColor(AppColors.textOnPrimary)
 
-        Blank()
-
-        Row({ space: AppSizes.tinyGap }) {
-          Button(AppStrings.gridView)
-            .height(AppSizes.chipHeight)
-            .fontSize(AppSizes.fontBody)
-            .fontColor(this.isGridView ? AppColors.textOnPrimary : AppColors.textSecondary)
-            .backgroundColor(this.isGridView ? AppColors.primary : AppColors.transparent)
-            .borderRadius(AppSizes.pillRadius)
-            .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
-            .onClick(() => {
-              this.isGridView = true;
-            })
-
-          Button(AppStrings.listView)
-            .height(AppSizes.chipHeight)
-            .fontSize(AppSizes.fontBody)
-            .fontColor(this.isGridView ? AppColors.textSecondary : AppColors.textOnPrimary)
-            .backgroundColor(this.isGridView ? AppColors.transparent : AppColors.primary)
-            .borderRadius(AppSizes.pillRadius)
-            .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
-            .onClick(() => {
-              this.isGridView = false;
-            })
-        }
-        .padding(AppSizes.tinyGap)
-        .backgroundColor(AppColors.inputBackground)
-        .borderRadius(AppSizes.pillRadius)
+        Text(AppStrings.homeSubtitle)
+          .fontSize(AppSizes.fontHeroSubtitle)
+          .fontColor(AppColors.textOnPrimary)
+          .opacity(AppSizes.opacityMuted)
       }
       .width(AppSizes.fullWidth)
-      .alignItems(VerticalAlign.Center)
+      .alignItems(HorizontalAlign.Start)
 
       Row({ space: AppSizes.smallGap }) {
         TextInput({ placeholder: AppStrings.searchPlaceholder, text: this.keyword })
@@ -309,7 +339,7 @@ struct Index {
           .fontSize(AppSizes.fontBody)
           .fontColor(AppColors.textPrimary)
           .placeholderColor(AppColors.textTertiary)
-          .backgroundColor(AppColors.inputBackground)
+          .backgroundColor(AppColors.surface)
           .borderRadius(AppSizes.pillRadius)
           .padding({ left: AppSizes.pagePadding, right: AppSizes.pagePadding })
           .enterKeyType(EnterKeyType.Search)
@@ -326,7 +356,7 @@ struct Index {
           .fontSize(AppSizes.fontBody)
           .fontWeight(FontWeight.Medium)
           .fontColor(AppColors.textOnPrimary)
-          .backgroundColor(AppColors.primary)
+          .backgroundColor(AppColors.primaryDeep)
           .borderRadius(AppSizes.pillRadius)
           .onClick(() => {
             this.onSearch();
@@ -338,9 +368,87 @@ struct Index {
     .padding({
       left: AppSizes.pagePadding,
       right: AppSizes.pagePadding,
+      top: AppSizes.pagePadding,
+      bottom: AppSizes.sectionGap
+    })
+    .linearGradient({
+      angle: 135,
+      colors: [
+        [AppColors.primaryGradientStart, 0.0],
+        [AppColors.primaryGradientEnd, 1.0]
+      ]
+    })
+    .borderRadius({
+      bottomLeft: AppSizes.heroRadius,
+      bottomRight: AppSizes.heroRadius
+    })
+    .shadow({
+      radius: AppSizes.cardShadowRadius,
+      color: AppColors.shadowStrong,
+      offsetX: 0,
+      offsetY: AppSizes.cardShadowOffsetY
+    })
+  }
+
+  /**
+   * 【讲解点】推荐区标题和视图切换：
+   * isGridView 控制下方渲染 Grid 还是 List；切换只改变渲染分支，
+   * 不会重新查询数据库，因此同一份 products 数据可以复用。
+   */
+  @Builder
+  buildSectionHeader() {
+    Row() {
+      Column({ space: AppSizes.tinyGap }) {
+        Text(AppStrings.recommendTitle)
+          .fontSize(AppSizes.fontSection)
+          .fontWeight(FontWeight.Bold)
+          .fontColor(AppColors.textPrimary)
+
+        if (!this.isLoading && this.errorMessage.length === 0 && this.products.length > 0) {
+          Text(AppStrings.productCountPrefix + this.products.length + AppStrings.productCountSuffix)
+            .fontSize(AppSizes.fontCaption)
+            .fontColor(AppColors.textTertiary)
+        }
+      }
+      .alignItems(HorizontalAlign.Start)
+
+      Blank()
+
+      Row({ space: AppSizes.tinyGap }) {
+        Button(AppStrings.gridView)
+          .height(AppSizes.chipHeight)
+          .fontSize(AppSizes.fontCaption)
+          .fontColor(this.isGridView ? AppColors.textOnPrimary : AppColors.textSecondary)
+          .backgroundColor(this.isGridView ? AppColors.primary : AppColors.transparent)
+          .borderRadius(AppSizes.pillRadius)
+          .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
+          .onClick(() => {
+            this.isGridView = true;
+          })
+
+        Button(AppStrings.listView)
+          .height(AppSizes.chipHeight)
+          .fontSize(AppSizes.fontCaption)
+          .fontColor(this.isGridView ? AppColors.textSecondary : AppColors.textOnPrimary)
+          .backgroundColor(this.isGridView ? AppColors.transparent : AppColors.primary)
+          .borderRadius(AppSizes.pillRadius)
+          .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
+          .onClick(() => {
+            this.isGridView = false;
+          })
+      }
+      .padding(AppSizes.tinyGap)
+      .backgroundColor(AppColors.inputBackground)
+      .borderRadius(AppSizes.pillRadius)
+    }
+    .width(AppSizes.fullWidth)
+    .padding({
+      left: AppSizes.pagePadding,
+      right: AppSizes.pagePadding,
       top: AppSizes.smallGap,
       bottom: AppSizes.smallGap
     })
+    .alignItems(VerticalAlign.Center)
   }
 
   /** 顶部第三方名言卡片 */
@@ -381,7 +489,8 @@ struct Index {
           .height(AppSizes.chipHeight)
           .fontSize(AppSizes.fontCaption)
           .fontColor(AppColors.primary)
-          .backgroundColor(AppColors.transparent)
+          .backgroundColor(AppColors.primaryLight)
+          .borderRadius(AppSizes.pillRadius)
           .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
           .enabled(!this.isQuoteLoading)
           .onClick(() => {
@@ -390,8 +499,18 @@ struct Index {
       }
       .width(AppSizes.fullWidth)
       .padding(AppSizes.itemGap)
-      .backgroundColor(AppColors.primaryLight)
+      .backgroundColor(AppColors.surface)
       .borderRadius(AppSizes.cardRadius)
+      .border({
+        width: AppSizes.borderWidth,
+        color: AppColors.cardBorder
+      })
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
       .alignItems(VerticalAlign.Top)
     }
     .width(AppSizes.fullWidth)
@@ -415,6 +534,11 @@ struct Index {
               AppColors.textOnPrimary : AppColors.textSecondary)
             .backgroundColor(this.selectedCategory === category ?
               AppColors.primary : AppColors.surface)
+            .border({
+              width: AppSizes.borderWidth,
+              color: this.selectedCategory === category ?
+                AppColors.primary : AppColors.cardBorder
+            })
             .borderRadius(AppSizes.pillRadius)
             .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
             .onClick(() => {
@@ -430,7 +554,26 @@ struct Index {
     .padding({ left: AppSizes.pagePadding, right: AppSizes.pagePadding })
   }
 
-  /** 网格视图：Grid + GridItem */
+  /** 卡片上的小标签 */
+  @Builder
+  buildTinyTag(text: string, textColor: string, backgroundColor: string) {
+    Text(text)
+      .fontSize(AppSizes.fontCaption)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(textColor)
+      .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+      .backgroundColor(backgroundColor)
+      .borderRadius(AppSizes.smallRadius)
+      .margin({ right: AppSizes.tinyGap, bottom: AppSizes.tinyGap })
+      .maxLines(AppConfig.singleLineMaxLines)
+      .textOverflow({ overflow: TextOverflow.Ellipsis })
+  }
+
+  /**
+   * 【讲解点】Grid 两列布局：
+   * columnsTemplate 来自 AppConfig；GridItem 绑定整卡点击，
+   * ForEach 用 product.id 作为 key，避免列表更新时重用错位。
+   */
   @Builder
   buildProductGrid() {
     Grid() {
@@ -486,6 +629,14 @@ struct Index {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.Start)
 
+        Row({ space: AppSizes.tinyGap }) {
+          this.buildTinyTag(product.category, AppColors.primary, AppColors.primaryLight)
+          if (product.condition.length > 0) {
+            this.buildTinyTag(product.condition, AppColors.textSecondary, AppColors.inputBackground)
+          }
+        }
+        .width(AppSizes.fullWidth)
+
         Row() {
           Text(formatPrice(product.price))
             .fontSize(AppSizes.fontPrice)
@@ -494,13 +645,9 @@ struct Index {
 
           Blank()
 
-          Text(product.category)
-            .fontSize(AppSizes.fontCaption)
-            .fontColor(AppColors.primary)
-            .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
-            .backgroundColor(AppColors.primaryLight)
-            .borderRadius(AppSizes.smallRadius)
-            .maxLines(AppConfig.singleLineMaxLines)
+          if (product.isFreeShipping) {
+            this.buildTinyTag(AppStrings.freeShippingTag, AppColors.success, AppColors.successLight)
+          }
         }
         .width(AppSizes.fullWidth)
         .alignItems(VerticalAlign.Center)
@@ -512,10 +659,24 @@ struct Index {
     .width(AppSizes.fullWidth)
     .backgroundColor(AppColors.surface)
     .borderRadius(AppSizes.cardRadius)
+    .border({
+      width: AppSizes.borderWidth,
+      color: AppColors.cardBorder
+    })
+    .shadow({
+      radius: AppSizes.cardShadowRadius,
+      color: AppColors.shadowSoft,
+      offsetX: 0,
+      offsetY: AppSizes.cardShadowOffsetY
+    })
     .clip(true)
   }
 
-  /** 列表视图：List + ListItem */
+  /**
+   * 【讲解点】List 组件（录屏重点）：
+   * List 提供纵向滚动容器，ListItem 承载单条商品，
+   * ForEach 用 product.id 作为 key；ListItem.onClick 统一跳详情。
+   */
   @Builder
   buildProductList() {
     List({ space: AppSizes.itemGap }) {
@@ -558,7 +719,7 @@ struct Index {
       .width(AppSizes.listImageSize)
       .height(AppSizes.listImageSize)
 
-      Column({ space: AppSizes.tinyGap }) {
+      Column({ space: AppSizes.smallGap }) {
         Text(product.title)
           .width(AppSizes.fullWidth)
           .fontSize(AppSizes.fontSubtitle)
@@ -576,7 +737,16 @@ struct Index {
           .textOverflow({ overflow: TextOverflow.Ellipsis })
           .textAlign(TextAlign.Start)
 
-        Blank()
+        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+          this.buildTinyTag(product.category, AppColors.primary, AppColors.primaryLight)
+          if (product.condition.length > 0) {
+            this.buildTinyTag(product.condition, AppColors.textSecondary, AppColors.inputBackground)
+          }
+          if (product.isFreeShipping) {
+            this.buildTinyTag(AppStrings.freeShippingTag, AppColors.success, AppColors.successLight)
+          }
+        }
+        .width(AppSizes.fullWidth)
 
         Row() {
           Text(formatPrice(product.price))
@@ -586,25 +756,32 @@ struct Index {
 
           Blank()
 
-          Text(product.category)
-            .fontSize(AppSizes.fontCaption)
-            .fontColor(AppColors.primary)
-            .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
-            .backgroundColor(AppColors.primaryLight)
-            .borderRadius(AppSizes.smallRadius)
-            .maxLines(AppConfig.singleLineMaxLines)
+          if (product.isSold) {
+            Text(AppStrings.sold)
+              .fontSize(AppSizes.fontCaption)
+              .fontColor(AppColors.soldTagText)
+          }
         }
         .width(AppSizes.fullWidth)
         .alignItems(VerticalAlign.Center)
       }
       .layoutWeight(1)
-      .height(AppSizes.listImageSize)
       .alignItems(HorizontalAlign.Start)
     }
     .width(AppSizes.fullWidth)
     .padding(AppSizes.itemGap)
     .backgroundColor(AppColors.surface)
     .borderRadius(AppSizes.cardRadius)
+    .border({
+      width: AppSizes.borderWidth,
+      color: AppColors.cardBorder
+    })
+    .shadow({
+      radius: AppSizes.cardShadowRadius,
+      color: AppColors.shadowSoft,
+      offsetX: 0,
+      offsetY: AppSizes.cardShadowOffsetY
+    })
     .alignItems(VerticalAlign.Top)
   }
 
@@ -613,8 +790,9 @@ struct Index {
   buildSoldBadge() {
     Text(AppStrings.sold)
       .fontSize(AppSizes.fontCaption)
-      .fontColor(AppColors.soldTagText)
-      .backgroundColor(AppColors.soldTagBackground)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(AppColors.textOnPrimary)
+      .backgroundColor(AppColors.mask)
       .padding({
         left: AppSizes.smallGap,
         right: AppSizes.smallGap,
@@ -625,31 +803,59 @@ struct Index {
       .margin({ top: AppSizes.smallGap, right: AppSizes.smallGap })
   }
 
-  /** 底部操作栏：我的发布、发布闲置 */
+  /**
+   * 【讲解点】底部两个按钮不是装饰：
+   * “我的发布”通过 Router 打开 MyPublish，“发布”通过 Router 打开 Publish，
+   * 点击后都由 openPage 统一处理路由异常。
+   */
   @Builder
   buildBottomBar() {
-    Row({ space: AppSizes.itemGap }) {
-      Button(AppStrings.myProductsTitle)
-        .layoutWeight(1)
-        .height(AppSizes.buttonHeight)
-        .fontSize(AppSizes.fontBody)
-        .fontColor(AppColors.primary)
-        .backgroundColor(AppColors.primaryLight)
-        .borderRadius(AppSizes.pillRadius)
-        .onClick(() => {
-          this.openPage(AppRoutes.myPublish);
-        })
+    Column() {
+      Row({ space: AppSizes.itemGap }) {
+        Button(AppStrings.myProductsTitle)
+          .layoutWeight(1)
+          .height(AppSizes.buttonHeight)
+          .fontSize(AppSizes.fontBody)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.primary)
+          .backgroundColor(AppColors.primaryLight)
+          .borderRadius(AppSizes.pillRadius)
+          .onClick(() => {
+            this.openPage(AppRoutes.myPublish);
+          })
 
-      Button(AppStrings.publish)
-        .layoutWeight(1)
-        .height(AppSizes.buttonHeight)
-        .fontSize(AppSizes.fontBody)
-        .fontColor(AppColors.textOnPrimary)
-        .backgroundColor(AppColors.primary)
-        .borderRadius(AppSizes.pillRadius)
-        .onClick(() => {
-          this.openPage(AppRoutes.publish);
-        })
+        Button(AppStrings.publish)
+          .layoutWeight(1)
+          .height(AppSizes.buttonHeight)
+          .fontSize(AppSizes.fontBody)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.textOnPrimary)
+          .backgroundColor(AppColors.primary)
+          .borderRadius(AppSizes.pillRadius)
+          .shadow({
+            radius: AppSizes.cardShadowRadius,
+            color: AppColors.shadowStrong,
+            offsetX: 0,
+            offsetY: AppSizes.cardShadowOffsetY
+          })
+          .onClick(() => {
+            this.openPage(AppRoutes.publish);
+          })
+      }
+      .width(AppSizes.fullWidth)
+      .padding(AppSizes.floatingBarPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.floatingBarRadius)
+      .border({
+        width: AppSizes.borderWidth,
+        color: AppColors.cardBorder
+      })
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowStrong,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
     }
     .width(AppSizes.fullWidth)
     .padding({
@@ -658,7 +864,7 @@ struct Index {
       top: AppSizes.smallGap,
       bottom: AppSizes.smallGap
     })
-    .backgroundColor(AppColors.surface)
+    .backgroundColor(AppColors.background)
   }
 
   /** 加载中 */
@@ -705,14 +911,59 @@ struct Index {
     .justifyContent(FlexAlign.Center)
   }
 
-  /** 空列表 */
+  /**
+   * 【讲解点】空态不是死页面：
+   * 有筛选条件时提供“清除筛选”和“去发布”，无筛选时提供“去发布”，
+   * 两个按钮分别调用 clearFilters 和 openPublish。
+   */
   @Builder
   buildEmptyState() {
-    Column({ space: AppSizes.smallGap }) {
+    Column({ space: AppSizes.itemGap }) {
       Text(this.getEmptyText())
         .fontSize(AppSizes.fontBody)
         .fontColor(AppColors.textSecondary)
         .textAlign(TextAlign.Center)
+
+      Row({ space: AppSizes.itemGap }) {
+        if (this.hasActiveFilters()) {
+          Button(AppStrings.clearFilters)
+            .layoutWeight(1)
+            .height(AppSizes.buttonHeight)
+            .fontSize(AppSizes.fontBody)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.textOnPrimary)
+            .backgroundColor(AppColors.primary)
+            .borderRadius(AppSizes.pillRadius)
+            .onClick(() => {
+              this.clearFilters();
+            })
+
+          Button(AppStrings.goPublish)
+            .layoutWeight(1)
+            .height(AppSizes.buttonHeight)
+            .fontSize(AppSizes.fontBody)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.primary)
+            .backgroundColor(AppColors.primaryLight)
+            .borderRadius(AppSizes.pillRadius)
+            .onClick(() => {
+              this.openPublish();
+            })
+        } else {
+          Button(AppStrings.goPublish)
+            .layoutWeight(1)
+            .height(AppSizes.buttonHeight)
+            .fontSize(AppSizes.fontBody)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.textOnPrimary)
+            .backgroundColor(AppColors.primary)
+            .borderRadius(AppSizes.pillRadius)
+            .onClick(() => {
+              this.openPublish();
+            })
+        }
+      }
+      .width(AppSizes.fullWidth)
     }
     .width(AppSizes.fullWidth)
     .layoutWeight(1)

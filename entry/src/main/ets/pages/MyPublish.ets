@@ -9,6 +9,13 @@ import { Product, ProductIdParams } from '../model/Product';
 /**
  * 我的发布页。
  * 查询当前卖家的商品，支持长按删除和跳转编辑页。
+ *
+ * 【录屏讲解点】
+ * - onPageShow / refreshAfterWrite：写后延迟刷新，避开 RDB 旧快照；
+ * - loadProducts：按 sellerName 查询并统计在售/已售；
+ * - openEdit：Router 带 productId 跳转；
+ * - showDeleteDialog / deleteProduct：AlertDialog 二次确认后删除；
+ * - toggleSoldStatus：只更新 isSold 单列。
  */
 @Entry
 @Component
@@ -16,12 +23,15 @@ struct MyPublish {
   @State products: Product[] = [];
   @State isLoading: boolean = true;
   @State errorMessage: string = '';
+  @State totalCount: number = 0;
+  @State onSaleCount: number = 0;
+  @State soldCount: number = 0;
 
   private rdbUtils: RdbUtils = RdbUtils.getInstance();
 
   /**
-   * 每次页面显示时刷新。
-   * 从编辑页返回后，onPageShow 会再次触发，从而看到最新数据。
+   * 【讲解点】页面每次显示都会触发 onPageShow：
+   * 从发布页/编辑页返回时也会触发，因此列表能自动拿到最新数据。
    */
   onPageShow(): void {
     console.info('[CampusMarket] MyPublish onPageShow');
@@ -29,8 +39,9 @@ struct MyPublish {
   }
 
   /**
-   * RelationalStore 的写连接提交后，读连接极短时间内可能仍是旧快照。
-   * 写操作完成后先显示加载态，稍等片刻再查询，保证列表立即反映最新数据。
+   * 【讲解点】写后延迟刷新：
+   * RelationalStore 写连接提交后，读连接极短时间内可能仍是旧快照；
+   * 所以先显示加载态，setTimeout 等待 rdbRefreshDelay 毫秒再查询。
    */
   private refreshAfterWrite(): void {
     this.isLoading = true;
@@ -39,7 +50,11 @@ struct MyPublish {
     }, AppConfig.rdbRefreshDelay);
   }
 
-  /** 查询“我”发布的商品 */
+  /**
+   * 【讲解点】查询“我”发布的商品：
+   * getProductsBySeller 内部按 sellerName 过滤并按发布时间倒序；
+   * 查询完成后调用 updateSummaryCounts 同步统计数字。
+   */
   private async loadProducts(): Promise<void> {
     this.isLoading = true;
     this.errorMessage = '';
@@ -47,6 +62,7 @@ struct MyPublish {
       const context: common.Context = getContext(this) as common.Context;
       await this.rdbUtils.init(context);
       this.products = await this.rdbUtils.getProductsBySeller(AppConfig.defaultSellerName);
+      this.updateSummaryCounts();
       console.info(`[CampusMarket] MyPublish loadProducts count=${this.products.length}`);
     } catch (error) {
       this.errorMessage = AppStrings.loadFailed;
@@ -56,7 +72,10 @@ struct MyPublish {
     }
   }
 
-  /** 跳转编辑页，用 productId 告诉编辑页要改哪一条 */
+  /**
+   * 【讲解点】Router 带参跳转：
+   * 把 productId 放进 params，编辑页用 router.getParams() 读取。
+   */
   private async openEdit(product: Product): Promise<void> {
     try {
       const params: ProductIdParams = {
@@ -71,7 +90,40 @@ struct MyPublish {
     }
   }
 
-  /** 长按商品时显示删除确认框 */
+  /** 去发布一件新闲置 */
+  private async openPublish(): Promise<void> {
+    try {
+      await router.pushUrl({ url: AppRoutes.publish });
+    } catch (error) {
+      console.error(`打开发布页失败: ${JSON.stringify(error)}`);
+    }
+  }
+
+  /**
+   * 【讲解点】统计数字单独用 @State 保存：
+   * 遍历 products 统计在售/已售，避免在 build 中重复计算，
+   * 也保证概览卡和列表在同一次数据更新中一起刷新。
+   */
+  private updateSummaryCounts(): void {
+    let onSale: number = 0;
+    let sold: number = 0;
+    this.products.forEach((product: Product) => {
+      if (product.isSold) {
+        sold++;
+      } else {
+        onSale++;
+      }
+    });
+    this.totalCount = this.products.length;
+    this.onSaleCount = onSale;
+    this.soldCount = sold;
+  }
+
+  /**
+   * 【讲解点】AlertDialog 二次确认：
+   * primaryButton 为取消，secondaryButton 才真正调用 deleteProduct；
+   * 删除是不可逆操作，必须让用户确认。
+   */
   private showDeleteDialog(product: Product): void {
     AlertDialog.show({
       title: AppStrings.confirmDeleteTitle,
@@ -93,7 +145,10 @@ struct MyPublish {
     });
   }
 
-  /** 从数据库删除并刷新列表 */
+  /**
+   * 【讲解点】删除流程：
+   * await deleteProduct(id) 执行 DELETE，成功后 Toast 并 refreshAfterWrite。
+   */
   private async deleteProduct(id: number): Promise<void> {
     try {
       const context: common.Context = getContext(this) as common.Context;
@@ -107,7 +162,11 @@ struct MyPublish {
     }
   }
 
-  /** 切换在售/已售状态，直接更新单列字段 */
+  /**
+   * 【讲解点】标记已售/重新上架：
+   * 只调用 updateSoldStatus 更新 isSold 一列，不改其他字段；
+   * 按钮文字和颜色由 product.isSold 条件表达式决定。
+   */
   private async toggleSoldStatus(product: Product): Promise<void> {
     try {
       const context: common.Context = getContext(this) as common.Context;
@@ -130,25 +189,31 @@ struct MyPublish {
         }
       })
 
-      Text(AppStrings.longPressDeleteHint)
-        .width(AppSizes.fullWidth)
-        .fontSize(AppSizes.fontCaption)
-        .fontColor(AppColors.textTertiary)
-        .padding({
-          left: AppSizes.pagePadding,
-          right: AppSizes.pagePadding,
-          top: AppSizes.smallGap,
-          bottom: AppSizes.smallGap
-        })
-
       if (this.isLoading) {
         this.buildLoadingState()
       } else if (this.errorMessage.length > 0) {
         this.buildErrorState()
-      } else if (this.products.length === 0) {
-        this.buildEmptyState()
       } else {
-        this.buildProductList()
+        Column() {
+          Column() {
+            this.buildSummaryCard()
+          }
+          .width(AppSizes.fullWidth)
+          .padding({
+            left: AppSizes.pagePadding,
+            right: AppSizes.pagePadding,
+            top: AppSizes.smallGap,
+            bottom: AppSizes.smallGap
+          })
+
+          if (this.products.length === 0) {
+            this.buildEmptyState()
+          } else {
+            this.buildProductList()
+          }
+        }
+        .width(AppSizes.fullWidth)
+        .layoutWeight(1)
       }
     }
     .width(AppSizes.fullWidth)
@@ -156,7 +221,88 @@ struct MyPublish {
     .backgroundColor(AppColors.background)
   }
 
-  /** 我的发布列表 */
+  /** 顶部概览卡片：数量统计 + 发布入口 */
+  @Builder
+  buildSummaryCard() {
+    Column({ space: AppSizes.smallGap }) {
+      Row() {
+        this.buildSummaryStat(this.totalCount, AppStrings.summaryAll, AppColors.primary)
+        this.buildSummaryStat(this.onSaleCount, AppStrings.summaryOnSale, AppColors.success)
+        this.buildSummaryStat(this.soldCount, AppStrings.summarySold, AppColors.textSecondary)
+
+        Button(AppStrings.publish)
+          .height(AppSizes.actionButtonHeight)
+          .fontSize(AppSizes.fontCaption)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.textOnPrimary)
+          .backgroundColor(AppColors.primary)
+          .borderRadius(AppSizes.pillRadius)
+          .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
+          .onClick(() => {
+            this.openPublish();
+          })
+      }
+      .width(AppSizes.fullWidth)
+      .alignItems(VerticalAlign.Center)
+
+      Text(AppStrings.manageHint)
+        .fontSize(AppSizes.fontCaption)
+        .fontColor(AppColors.textTertiary)
+    }
+    .width(AppSizes.fullWidth)
+    .padding(AppSizes.itemGap)
+    .backgroundColor(AppColors.surface)
+    .borderRadius(AppSizes.cardRadius)
+    .border({
+      width: AppSizes.borderWidth,
+      color: AppColors.cardBorder
+    })
+    .shadow({
+      radius: AppSizes.cardShadowRadius,
+      color: AppColors.shadowSoft,
+      offsetX: 0,
+      offsetY: AppSizes.cardShadowOffsetY
+    })
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  /** 概览数字 */
+  @Builder
+  buildSummaryStat(value: number, label: string, color: string) {
+    Column({ space: AppSizes.tinyGap }) {
+      Text(value.toString())
+        .fontSize(AppSizes.fontSummaryNumber)
+        .fontWeight(FontWeight.Bold)
+        .fontColor(color)
+
+      Text(label)
+        .fontSize(AppSizes.fontCaption)
+        .fontColor(AppColors.textTertiary)
+    }
+    .layoutWeight(1)
+    .alignItems(HorizontalAlign.Start)
+  }
+
+  /** 商品卡片上的小标签 */
+  @Builder
+  buildTag(text: string, textColor: string, backgroundColor: string) {
+    Text(text)
+      .fontSize(AppSizes.fontCaption)
+      .fontWeight(FontWeight.Medium)
+      .fontColor(textColor)
+      .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+      .backgroundColor(backgroundColor)
+      .borderRadius(AppSizes.smallRadius)
+      .margin({ right: AppSizes.tinyGap, bottom: AppSizes.tinyGap })
+      .maxLines(AppConfig.singleLineMaxLines)
+      .textOverflow({ overflow: TextOverflow.Ellipsis })
+  }
+
+  /**
+   * 【讲解点】List + ListItem + ForEach：
+   * key 使用 product.id，保证增删后列表正确复用；
+   * ListItem 绑定 LongPressGesture，长按弹出删除确认框。
+   */
   @Builder
   buildProductList() {
     List({ space: AppSizes.itemGap }) {
@@ -182,105 +328,119 @@ struct MyPublish {
     .scrollBar(BarState.Off)
   }
 
-  /** 单条商品：图片、信息、编辑按钮 */
+  /** 单条商品卡片：图片、信息、状态和三个可执行操作 */
   @Builder
   buildProductRow(product: Product) {
-    Row({ space: AppSizes.itemGap }) {
-      Image(getProductImage(product.image))
-        .width(AppSizes.listImageSize)
-        .height(AppSizes.listImageSize)
-        .objectFit(ImageFit.Cover)
-        .borderRadius(AppSizes.smallRadius)
+    Column({ space: AppSizes.smallGap }) {
+      Row({ space: AppSizes.itemGap }) {
+        Image(getProductImage(product.image))
+          .width(AppSizes.listImageSize)
+          .height(AppSizes.listImageSize)
+          .objectFit(ImageFit.Cover)
+          .borderRadius(AppSizes.smallRadius)
 
-      Column({ space: AppSizes.tinyGap }) {
-        Row({ space: AppSizes.smallGap }) {
-          Text(product.title)
-            .fontSize(AppSizes.fontSubtitle)
-            .fontWeight(FontWeight.Medium)
-            .fontColor(AppColors.textPrimary)
-            .maxLines(AppConfig.productTitleMaxLines)
-            .textOverflow({ overflow: TextOverflow.Ellipsis })
-            .layoutWeight(1)
+        Column({ space: AppSizes.tinyGap }) {
+          Row({ space: AppSizes.smallGap }) {
+            Text(product.title)
+              .fontSize(AppSizes.fontSubtitle)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(AppColors.textPrimary)
+              .maxLines(AppConfig.productTitleMaxLines)
+              .textOverflow({ overflow: TextOverflow.Ellipsis })
+              .layoutWeight(1)
 
-          Text(product.isSold ? AppStrings.sold : AppStrings.onSale)
-            .fontSize(AppSizes.fontCaption)
-            .fontColor(product.isSold ? AppColors.soldTagText : AppColors.success)
-            .backgroundColor(product.isSold ?
-              AppColors.soldTagBackground : AppColors.inputBackground)
-            .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
-            .borderRadius(AppSizes.smallRadius)
-        }
-        .width(AppSizes.fullWidth)
-        .alignItems(VerticalAlign.Center)
-
-        Text(formatPrice(product.price))
-          .fontSize(AppSizes.fontPrice)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(product.isSold ? AppColors.textTertiary : AppColors.price)
-
-        Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
-          Text(product.category)
-            .fontSize(AppSizes.fontCaption)
-            .fontColor(AppColors.primary)
-            .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
-            .margin({ right: AppSizes.smallGap })
-            .backgroundColor(AppColors.primaryLight)
-            .borderRadius(AppSizes.smallRadius)
-
-          if (product.condition.length > 0) {
-            Text(product.condition)
+            Text(product.isSold ? AppStrings.sold : AppStrings.onSale)
               .fontSize(AppSizes.fontCaption)
-              .fontColor(AppColors.textSecondary)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(product.isSold ? AppColors.soldTagText : AppColors.success)
+              .backgroundColor(product.isSold ?
+                AppColors.soldTagBackground : AppColors.successLight)
               .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
-              .margin({ right: AppSizes.smallGap })
-              .backgroundColor(AppColors.inputBackground)
               .borderRadius(AppSizes.smallRadius)
           }
+          .width(AppSizes.fullWidth)
+          .alignItems(VerticalAlign.Center)
 
-          if (product.isFreeShipping) {
-            Text(AppStrings.freeShippingTag)
-              .fontSize(AppSizes.fontCaption)
-              .fontColor(AppColors.success)
-              .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
-              .backgroundColor(AppColors.inputBackground)
-              .borderRadius(AppSizes.smallRadius)
+          Text(formatPrice(product.price))
+            .fontSize(AppSizes.fontPrice)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(product.isSold ? AppColors.textTertiary : AppColors.price)
+
+          Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
+            this.buildTag(product.category, AppColors.primary, AppColors.primaryLight)
+            if (product.condition.length > 0) {
+              this.buildTag(product.condition, AppColors.textSecondary, AppColors.inputBackground)
+            }
+            if (product.isFreeShipping) {
+              this.buildTag(AppStrings.freeShippingTag, AppColors.success, AppColors.successLight)
+            }
           }
+          .width(AppSizes.fullWidth)
         }
-        .width(AppSizes.fullWidth)
+        .layoutWeight(1)
+        .alignItems(HorizontalAlign.Start)
       }
-      .layoutWeight(1)
-      .alignItems(HorizontalAlign.Start)
+      .width(AppSizes.fullWidth)
+      .alignItems(VerticalAlign.Top)
 
-      Column({ space: AppSizes.smallGap }) {
+      Divider()
+        .color(AppColors.divider)
+        .strokeWidth(AppSizes.borderWidth)
+
+      Row({ space: AppSizes.smallGap }) {
         Button(AppStrings.edit)
-          .height(AppSizes.chipHeight)
+          .layoutWeight(1)
+          .height(AppSizes.actionButtonHeight)
           .fontSize(AppSizes.fontCaption)
+          .fontWeight(FontWeight.Medium)
           .fontColor(AppColors.primary)
           .backgroundColor(AppColors.primaryLight)
           .borderRadius(AppSizes.pillRadius)
-          .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
           .onClick(() => {
             this.openEdit(product);
           })
 
         Button(product.isSold ? AppStrings.markAvailable : AppStrings.markSold)
-          .height(AppSizes.chipHeight)
+          .layoutWeight(1)
+          .height(AppSizes.actionButtonHeight)
           .fontSize(AppSizes.fontCaption)
+          .fontWeight(FontWeight.Medium)
           .fontColor(product.isSold ? AppColors.success : AppColors.warning)
-          .backgroundColor(AppColors.inputBackground)
+          .backgroundColor(product.isSold ? AppColors.successLight : AppColors.warningLight)
           .borderRadius(AppSizes.pillRadius)
-          .padding({ left: AppSizes.chipPadding, right: AppSizes.chipPadding })
           .onClick(() => {
             this.toggleSoldStatus(product);
           })
+
+        Button(AppStrings.delete)
+          .layoutWeight(1)
+          .height(AppSizes.actionButtonHeight)
+          .fontSize(AppSizes.fontCaption)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.danger)
+          .backgroundColor(AppColors.dangerLight)
+          .borderRadius(AppSizes.pillRadius)
+          .onClick(() => {
+            this.showDeleteDialog(product);
+          })
       }
-      .alignItems(HorizontalAlign.Center)
+      .width(AppSizes.fullWidth)
     }
     .width(AppSizes.fullWidth)
     .padding(AppSizes.itemGap)
     .backgroundColor(AppColors.surface)
     .borderRadius(AppSizes.cardRadius)
-    .alignItems(VerticalAlign.Center)
+    .border({
+      width: AppSizes.borderWidth,
+      color: AppColors.cardBorder
+    })
+    .shadow({
+      radius: AppSizes.cardShadowRadius,
+      color: AppColors.shadowSoft,
+      offsetX: 0,
+      offsetY: AppSizes.cardShadowOffsetY
+    })
+    .alignItems(HorizontalAlign.Start)
   }
 
   /** 加载中 */
@@ -327,14 +487,32 @@ struct MyPublish {
     .justifyContent(FlexAlign.Center)
   }
 
-  /** 空列表 */
+  /** 空列表：引导去发布 */
   @Builder
   buildEmptyState() {
-    Column() {
+    Column({ space: AppSizes.itemGap }) {
       Text(AppStrings.emptyMyProducts)
-        .fontSize(AppSizes.fontBody)
-        .fontColor(AppColors.textSecondary)
+        .fontSize(AppSizes.fontSubtitle)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.textPrimary)
         .textAlign(TextAlign.Center)
+
+      Text(AppStrings.emptyMyHint)
+        .fontSize(AppSizes.fontCaption)
+        .fontColor(AppColors.textTertiary)
+        .textAlign(TextAlign.Center)
+
+      Button(AppStrings.goPublish)
+        .height(AppSizes.buttonHeight)
+        .fontSize(AppSizes.fontBody)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.textOnPrimary)
+        .backgroundColor(AppColors.primary)
+        .borderRadius(AppSizes.pillRadius)
+        .padding({ left: AppSizes.sectionGap, right: AppSizes.sectionGap })
+        .onClick(() => {
+          this.openPublish();
+        })
     }
     .width(AppSizes.fullWidth)
     .layoutWeight(1)

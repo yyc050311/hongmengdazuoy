@@ -1,6 +1,10 @@
 /**
  * 商品实体，与 product 表一一对应。
  * 新建商品时 id 传 0，插入成功后由数据库自增生成真实 id。
+ *
+ * 【讲解点】ArkTS 用 interface 描述数据结构：
+ * 字段名与表列名一致，页面、数据库之间可以直接传递 Product；
+ * isSold / isFreeShipping 在内存中是 boolean，落库时再转 0/1。
  */
 export interface Product {
   /** 主键，自增 */

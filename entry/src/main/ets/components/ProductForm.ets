@@ -4,9 +4,17 @@ import { getProductImage } from '../common/ProductUtils';
 /**
  * 发布页和编辑页共用的商品表单。
  * 表单只负责收集数据，真正的插入/更新逻辑由父页面通过 onSubmit 回调处理。
+ *
+ * 【录屏讲解点】
+ * - 标题/价格 TextInput、描述 TextArea；
+ * - Radio 成色单选、Checkbox 包邮；
+ * - Image 本地预设图片选择；
+ * - onSubmit 把提交动作交给 Publish/Edit 页面。
  */
 @Component
 export struct ProductForm {
+  // 【讲解点】@Link 与父页面 @State 双向同步：
+  // 用户在表单里输入/选择后，Publish 或 Edit 页面能直接拿到最新值。
   @Link title: string;
   @Link priceText: string;
   @Link description: string;
@@ -24,7 +32,7 @@ export struct ProductForm {
   };
 
   build() {
-    Column({ space: AppSizes.sectionGap }) {
+    Column({ space: AppSizes.itemGap }) {
       // 标题
       Column({ space: AppSizes.smallGap }) {
         this.buildFieldLabel(AppStrings.titleLabel)
@@ -43,6 +51,15 @@ export struct ProductForm {
           })
       }
       .width(AppSizes.fullWidth)
+      .padding(AppSizes.sectionCardPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
       .alignItems(HorizontalAlign.Start)
 
       // 价格
@@ -63,6 +80,15 @@ export struct ProductForm {
           })
       }
       .width(AppSizes.fullWidth)
+      .padding(AppSizes.sectionCardPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
       .alignItems(HorizontalAlign.Start)
 
       // 描述
@@ -83,6 +109,15 @@ export struct ProductForm {
           })
       }
       .width(AppSizes.fullWidth)
+      .padding(AppSizes.sectionCardPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
       .alignItems(HorizontalAlign.Start)
 
       // 分类：一组胶囊按钮，选中一个分类
@@ -108,9 +143,19 @@ export struct ProductForm {
         .width(AppSizes.fullWidth)
       }
       .width(AppSizes.fullWidth)
+      .padding(AppSizes.sectionCardPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
       .alignItems(HorizontalAlign.Start)
 
-      // 成色：Radio 单选框
+      // 【讲解点】成色使用 Radio 单选：
+      // 同一 group 下只能选中一个；onChange 只在 isChecked=true 时更新状态。
       Column({ space: AppSizes.smallGap }) {
         this.buildFieldLabel(AppStrings.conditionLabel)
         Row({ space: AppSizes.sectionGap }) {
@@ -118,6 +163,11 @@ export struct ProductForm {
             Row({ space: AppSizes.tinyGap }) {
               Radio({ value: condition, group: AppConfig.conditionRadioGroup })
                 .checked(this.selectedCondition === condition)
+                .radioStyle({
+                  checkedBackgroundColor: AppColors.primary,
+                  uncheckedBorderColor: AppColors.border,
+                  indicatorColor: AppColors.textOnPrimary
+                })
                 .onChange((isChecked: boolean) => {
                   if (isChecked) {
                     this.selectedCondition = condition;
@@ -134,28 +184,54 @@ export struct ProductForm {
         .alignItems(VerticalAlign.Center)
       }
       .width(AppSizes.fullWidth)
+      .padding(AppSizes.sectionCardPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
       .alignItems(HorizontalAlign.Start)
 
-      // 包邮：Checkbox 多选框
-      Row({ space: AppSizes.smallGap }) {
-        Checkbox({
-          name: AppConfig.freeShippingCheckboxName,
-          group: AppConfig.freeShippingCheckboxGroup
-        })
-          .select(this.isFreeShipping)
-          .selectedColor(AppColors.primary)
-          .onChange((isChecked: boolean) => {
-            this.isFreeShipping = isChecked;
+      // 【讲解点】包邮使用 Checkbox：
+      // select 控制选中状态，onChange 把布尔值同步给父页面。
+      Column({ space: AppSizes.smallGap }) {
+        this.buildFieldLabel(AppStrings.tradeMethodLabel)
+        Row({ space: AppSizes.smallGap }) {
+          Checkbox({
+            name: AppConfig.freeShippingCheckboxName,
+            group: AppConfig.freeShippingCheckboxGroup
           })
+            .select(this.isFreeShipping)
+            .selectedColor(AppColors.primary)
+            .onChange((isChecked: boolean) => {
+              this.isFreeShipping = isChecked;
+            })
 
-        Text(AppStrings.freeShippingLabel)
-          .fontSize(AppSizes.fontBody)
-          .fontColor(AppColors.textPrimary)
+          Text(AppStrings.freeShippingLabel)
+            .fontSize(AppSizes.fontBody)
+            .fontColor(AppColors.textPrimary)
+        }
+        .width(AppSizes.fullWidth)
+        .alignItems(VerticalAlign.Center)
       }
       .width(AppSizes.fullWidth)
-      .alignItems(VerticalAlign.Center)
+      .padding(AppSizes.sectionCardPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
+      .alignItems(HorizontalAlign.Start)
 
-      // 预设图片选择
+      // 【讲解点】图片选择：
+      // 数据库保存的是 book/digital/daily/sports 等 key；
+      // getProductImage 把 key 转成 $r 本地 SVG 资源，避免在数据库中保存 Resource 对象。
       Column({ space: AppSizes.smallGap }) {
         this.buildFieldLabel(AppStrings.imageLabel)
         List({ space: AppSizes.smallGap }) {
@@ -188,9 +264,20 @@ export struct ProductForm {
           .fontColor(AppColors.textTertiary)
       }
       .width(AppSizes.fullWidth)
+      .padding(AppSizes.sectionCardPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
       .alignItems(HorizontalAlign.Start)
 
-      // 提交按钮
+      // 【讲解点】提交按钮：
+      // ProductForm 不直接写数据库，只调用父页面传入的 onSubmit；
+      // isSubmitting 防止重复点击，按钮文字和透明度提供反馈。
       Button(this.isSubmitting ? this.loadingLabel : this.submitLabel)
         .width(AppSizes.fullWidth)
         .height(AppSizes.buttonHeight)
@@ -201,6 +288,12 @@ export struct ProductForm {
         .borderRadius(AppSizes.pillRadius)
         .opacity(this.isSubmitting ? AppSizes.opacityDisabled : AppSizes.opacityFull)
         .enabled(!this.isSubmitting)
+        .shadow({
+          radius: AppSizes.cardShadowRadius,
+          color: AppColors.shadowStrong,
+          offsetX: 0,
+          offsetY: AppSizes.cardShadowOffsetY
+        })
         .onClick(() => {
           console.info('[CampusMarket] ProductForm submit button clicked');
           this.onSubmit();
@@ -210,18 +303,26 @@ export struct ProductForm {
     .padding({
       left: AppSizes.pagePadding,
       right: AppSizes.pagePadding,
-      top: AppSizes.sectionGap,
+      top: AppSizes.pagePadding,
       bottom: AppSizes.pagePadding
     })
     .alignItems(HorizontalAlign.Start)
   }
 
-  /** 表单标签统一字体样式 */
+  /** 表单标签统一字体样式：橙色圆点 + 标题 */
   @Builder
   buildFieldLabel(label: string) {
-    Text(label)
-      .fontSize(AppSizes.fontBody)
-      .fontWeight(FontWeight.Medium)
-      .fontColor(AppColors.textPrimary)
+    Row({ space: AppSizes.smallGap }) {
+      Circle()
+        .width(AppSizes.accentDotSize)
+        .height(AppSizes.accentDotSize)
+        .fill(AppColors.primary)
+
+      Text(label)
+        .fontSize(AppSizes.fontBody)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.textPrimary)
+    }
+    .alignItems(VerticalAlign.Center)
   }
 }

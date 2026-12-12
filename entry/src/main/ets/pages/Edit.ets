@@ -9,6 +9,11 @@ import { Product, ProductIdParams } from '../model/Product';
 /**
  * 编辑商品页。
  * 根据路由参数中的 productId 加载原数据，保存时执行 UPDATE。
+ *
+ * 【录屏讲解点】
+ * - loadProduct：router.getParams 取 productId，查库后回填表单；
+ * - handleSave：保留 createdAt/isSold/sellerName，只更新可编辑字段；
+ * - router.back()：保存成功后返回“我的发布”。
  */
 @Entry
 @Component
@@ -37,7 +42,12 @@ struct Edit {
     this.loadProduct();
   }
 
-  /** 接收 productId，并回填表单 */
+  /**
+   * 【讲解点】接收路由参数并回填：
+   * router.getParams() 得到 MyPublish 传入的 ProductIdParams；
+   * getProductById 查库后，把每个字段写到对应 @State，
+   * ProductForm 通过 @Link 自动显示原值。
+   */
   private async loadProduct(): Promise<void> {
     this.isLoading = true;
     this.errorMessage = '';
@@ -85,7 +95,12 @@ struct Edit {
     }
   }
 
-  /** 校验并更新数据库 */
+  /**
+   * 【讲解点】保存修改：
+   * 校验规则与发布页一致；
+   * 组装 Product 时必须带上 id，updateProduct 才能定位记录；
+   * createdAt、isSold、sellerName 使用加载时保存的原值，避免编辑覆盖状态。
+   */
   private async handleSave(): Promise<void> {
     console.info('[CampusMarket] Edit handleSave start');
     if (this.isSubmitting) {
@@ -111,6 +126,7 @@ struct Edit {
       await this.rdbUtils.init(context);
       console.info(`[CampusMarket] Edit saving id=${this.productId}, title=${title}`);
 
+      // 带 id 的 Product：updateProduct 内部用 id 作为 WHERE 条件
       const product: Product = {
         id: this.productId,
         title: title,
@@ -127,6 +143,7 @@ struct Edit {
       const rows: number = await this.rdbUtils.updateProduct(product);
       console.info(`[CampusMarket] Edit updated rows=${rows}`);
 
+      // 返回“我的发布”，页面 onPageShow 会重新查询并显示修改后的内容
       promptAction.showToast({ message: AppStrings.saveSuccess });
       console.info('[CampusMarket] Edit calling router.back');
       router.back();

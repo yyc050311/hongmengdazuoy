@@ -1,6 +1,11 @@
 /**
  * 应用入口 Ability。
  * 负责创建窗口、加载首页，并在应用启动时提前初始化 RelationalStore。
+ *
+ * 【讲解点】
+ * - onCreate：应用创建时执行，提前 init 数据库；
+ * - onWindowStageCreate：窗口阶段创建后 loadContent 加载 pages/Index；
+ * - onDestroy / onBackground 等：生命周期日志，便于观察应用状态。
  */
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
@@ -26,6 +31,11 @@ export default class EntryAbility extends UIAbility {
     hilog.info(DOMAIN, TAG, 'EntryAbility onDestroy');
   }
 
+  /**
+   * 【讲解点】窗口创建完成后加载首页：
+   * pages/Index 对应 main_pages.json 中注册的页面；
+   * 回调中判断 err.code，加载失败时输出日志。
+   */
   onWindowStageCreate(windowStage: window.WindowStage): void {
     windowStage.loadContent('pages/Index', (err) => {
       if (err.code) {

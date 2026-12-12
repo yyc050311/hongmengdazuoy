@@ -1,10 +1,22 @@
 /**
  * 全局常量统一入口。
  * 页面中禁止直接写颜色值、尺寸数字和中文文案，统一从这里引用。
+ *
+ * 【讲解点】按用途分为五组：
+ * - AppColors：颜色；AppSizes：尺寸；AppStrings：中文文案；
+ * - AppConfig：业务参数（卖家名、长度上限、刷新延迟等）；
+ * - AppImages / AppRoutes：图片 key 与页面路由。
+ * 改主题或改文案时只动这一个文件，所有页面自动生效。
  */
 export class AppColors {
   /** 品牌主色：闲鱼风格橙色 */
   static readonly primary: string = '#FF6B35';
+  /** 深主色，用于渐变按钮和强调操作 */
+  static readonly primaryDeep: string = '#E8531F';
+  /** 首页 Hero 渐变起始色 */
+  static readonly primaryGradientStart: string = '#FF8A4C';
+  /** 首页 Hero 渐变结束色 */
+  static readonly primaryGradientEnd: string = '#FF4F2E';
   /** 主色浅背景，用于选中态、标签底色 */
   static readonly primaryLight: string = '#FFF1EA';
   /** 页面背景色 */
@@ -31,8 +43,14 @@ export class AppColors {
   static readonly danger: string = '#F53F3F';
   /** 成功状态 */
   static readonly success: string = '#00B42A';
+  /** 成功状态浅背景 */
+  static readonly successLight: string = '#E8F8EE';
   /** 警告状态 */
   static readonly warning: string = '#FF7D00';
+  /** 警告状态浅背景 */
+  static readonly warningLight: string = '#FFF4E8';
+  /** 危险状态浅背景 */
+  static readonly dangerLight: string = '#FFF0F0';
   /** “已售出”标签背景 */
   static readonly soldTagBackground: string = '#E8E8E8';
   /** “已售出”标签文字 */
@@ -41,6 +59,12 @@ export class AppColors {
   static readonly mask: string = '#66000000';
   /** 卡片阴影 */
   static readonly shadow: string = '#14000000';
+  /** 弱阴影，用于普通卡片 */
+  static readonly shadowSoft: string = '#0F000000';
+  /** 强阴影，用于 Hero 和悬浮底栏 */
+  static readonly shadowStrong: string = '#1F000000';
+  /** 卡片描边 */
+  static readonly cardBorder: string = '#F0F1F3';
   /** 禁用态 */
   static readonly disabled: string = '#C9CDD4';
   /** 纯白与透明，便于统一引用 */
@@ -69,6 +93,22 @@ export class AppSizes {
   static readonly smallRadius: number = 8;
   /** 胶囊按钮圆角 */
   static readonly pillRadius: number = 24;
+  /** 首页 Hero 底部圆角 */
+  static readonly heroRadius: number = 28;
+  /** 悬浮底栏圆角 */
+  static readonly floatingBarRadius: number = 22;
+  /** 悬浮底栏内边距 */
+  static readonly floatingBarPadding: number = 6;
+  /** 导航返回按钮高度 */
+  static readonly headerButtonHeight: number = 34;
+  /** 卡片阴影半径 */
+  static readonly cardShadowRadius: number = 12;
+  /** 卡片阴影 Y 偏移 */
+  static readonly cardShadowOffsetY: number = 4;
+  /** 表单分区卡片内边距 */
+  static readonly sectionCardPadding: number = 14;
+  /** 表单标签前的橙色圆点尺寸 */
+  static readonly accentDotSize: number = 6;
 
   /** 自定义导航栏高度 */
   static readonly navBarHeight: number = 56;
@@ -81,11 +121,13 @@ export class AppSizes {
   /** 多行描述输入框高度 */
   static readonly textAreaHeight: number = 120;
   /** 搜索框高度 */
-  static readonly searchBarHeight: number = 40;
+  static readonly searchBarHeight: number = 44;
   /** 分类胶囊高度 */
   static readonly chipHeight: number = 32;
   /** 分类胶囊左右内边距 */
   static readonly chipPadding: number = 14;
+  /** 商品管理卡片的操作按钮高度 */
+  static readonly actionButtonHeight: number = 36;
   /** 搜索按钮宽度 */
   static readonly searchButtonWidth: number = 72;
   /** 重试按钮宽度 */
@@ -114,8 +156,12 @@ export class AppSizes {
   static readonly fontCaption: number = 12;
   static readonly fontBody: number = 14;
   static readonly fontSubtitle: number = 16;
+  static readonly fontSection: number = 17;
   static readonly fontTitle: number = 18;
   static readonly fontHeadline: number = 22;
+  static readonly fontHero: number = 26;
+  static readonly fontHeroSubtitle: number = 13;
+  static readonly fontSummaryNumber: number = 24;
   static readonly fontPrice: number = 18;
   static readonly fontPriceLarge: number = 26;
   /** 正文字体行高 */
@@ -125,6 +171,8 @@ export class AppSizes {
   static readonly borderWidth: number = 1;
   /** 完全显示时的透明度 */
   static readonly opacityFull: number = 1;
+  /** 次要文字/装饰透明度 */
+  static readonly opacityMuted: number = 0.82;
   /** 禁用态透明度 */
   static readonly opacityDisabled: number = 0.5;
 
@@ -179,6 +227,10 @@ export class AppConfig {
 export class AppStrings {
   static readonly appName: string = '校园二手集市';
   static readonly homeTitle: string = '校园集市';
+  static readonly homeSubtitle: string = '发现身边的校园好物';
+  static readonly recommendTitle: string = '为你推荐';
+  static readonly productCountPrefix: string = '共 ';
+  static readonly productCountSuffix: string = ' 件好物';
   static readonly publishTitle: string = '发布闲置';
   static readonly detailTitle: string = '商品详情';
   static readonly myProductsTitle: string = '我的发布';
@@ -194,6 +246,10 @@ export class AppStrings {
   static readonly searchPlaceholder: string = '搜索你想要的宝贝';
   static readonly emptyProducts: string = '还没有商品，去发布第一件闲置吧';
   static readonly emptyMyProducts: string = '你还没有发布过商品';
+  static readonly emptyMyHint: string = '发布后会显示在这里，支持编辑和上下架';
+  static readonly goPublish: string = '去发布';
+  static readonly clearFilters: string = '清除筛选';
+  static readonly manageHint: string = '编辑、上下架或删除你的闲置';
   static readonly emptySearchResult: string = '没有找到相关商品';
   static readonly loading: string = '加载中...';
   static readonly loadingProduct: string = '加载商品中...';
@@ -218,6 +274,7 @@ export class AppStrings {
   static readonly contactSeller: string = '联系卖家';
   static readonly contactRequestSent: string = '已发送联系请求';
   static readonly sellerPrefix: string = '卖家：';
+  static readonly detailTip: string = '校园面交 · 请当面验货后再确认交易';
 
   /** 操作按钮 */
   static readonly publish: string = '发布';
@@ -258,7 +315,11 @@ export class AppStrings {
   static readonly imageHint: string = '点击选择一张预设图片';
   static readonly categoryLabel: string = '商品分类';
   static readonly conditionLabel: string = '商品成色';
+  static readonly tradeMethodLabel: string = '交易方式';
   static readonly freeShippingLabel: string = '支持包邮';
+  static readonly summaryAll: string = '全部闲置';
+  static readonly summaryOnSale: string = '在售';
+  static readonly summarySold: string = '已售';
   static readonly sellerLabel: string = '卖家';
   static readonly allCategories: string = '全部';
   static readonly otherCategory: string = '其他';

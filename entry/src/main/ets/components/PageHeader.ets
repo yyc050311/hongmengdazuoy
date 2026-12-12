@@ -2,7 +2,11 @@ import { AppColors, AppConfig, AppSizes, AppStrings } from '../common/Constants'
 
 /**
  * 详情、发布、编辑、我的发布页面共用的顶部导航栏。
- * 点击“返回”时由父页面决定具体行为，通常调用 router.back()。
+ * 返回按钮做成轻量胶囊，页面标题保持左对齐，和卡片式内容形成统一层次。
+ *
+ * 【讲解点】组件复用：
+ * @Prop title 由父页面传入标题；onBack 是父页面传入的回调，
+ * 点击按钮时执行 this.onBack()，具体用 router.back 还是 pageStack.pop 由父页面决定。
  */
 @Component
 export struct PageHeader {
@@ -11,13 +15,15 @@ export struct PageHeader {
   };
 
   build() {
-    Row() {
+    Row({ space: AppSizes.smallGap }) {
       Button(AppStrings.back)
-        .height(AppSizes.navBarHeight)
-        .fontSize(AppSizes.fontBody)
+        .height(AppSizes.headerButtonHeight)
+        .fontSize(AppSizes.fontCaption)
+        .fontWeight(FontWeight.Medium)
         .fontColor(AppColors.primary)
-        .backgroundColor(AppColors.transparent)
-        .padding({ right: AppSizes.smallGap })
+        .backgroundColor(AppColors.primaryLight)
+        .borderRadius(AppSizes.pillRadius)
+        .padding({ left: AppSizes.smallGap, right: AppSizes.chipPadding })
         .onClick(() => {
           this.onBack();
         })
@@ -35,5 +41,11 @@ export struct PageHeader {
     .padding({ left: AppSizes.pagePadding, right: AppSizes.pagePadding })
     .backgroundColor(AppColors.surface)
     .alignItems(VerticalAlign.Center)
+    .shadow({
+      radius: AppSizes.cardShadowRadius,
+      color: AppColors.shadowSoft,
+      offsetX: 0,
+      offsetY: AppSizes.cardShadowOffsetY
+    })
   }
 }

@@ -10,6 +10,12 @@ import { createEmptyProduct, Product, ProductIdParams } from '../model/Product';
  * 商品详情 NavDestination。
  * 首页通过 NavPathStack.pushPathByName 传入 ProductIdParams，
  * 本页在 NavDestination.onReady 中取参数并按 id 查库。
+ *
+ * 【录屏讲解点】
+ * - handleNavReady / onReady：组件导航参数读取；
+ * - loadProduct：按 productId 从 RelationalStore 查询；
+ * - buildProductContent：大图、状态、价格、标签和描述；
+ * - buildBottomBar：联系卖家 Toast 与页面返回。
  */
 @Component
 export struct ProductDetail {
@@ -25,7 +31,12 @@ export struct ProductDetail {
   private hasLoaded: boolean = false;
   private rdbUtils: RdbUtils = RdbUtils.getInstance();
 
-  /** NavDestination 就绪后读取路由参数 */
+  /**
+   * 【讲解点】组件导航参数：
+   * Navigation 的 onReady 会带 NavDestinationContext；
+   * pathInfo.param 就是首页 pushPathByName 传入的 ProductIdParams。
+   * hasLoaded 防止 onReady 重复触发导致重复查库。
+   */
   private handleNavReady(context: NavDestinationContext): void {
     if (this.hasLoaded) {
       return;
@@ -45,7 +56,11 @@ export struct ProductDetail {
     this.loadProduct();
   }
 
-  /** 按 productId 查询商品详情 */
+  /**
+   * 【讲解点】按 ID 查询：
+   * 先 await RdbUtils.init，再调用 getProductById；
+   * 查不到时进入错误态，查到时把 Product 写入 @State 并刷新页面。
+   */
   private async loadProduct(): Promise<void> {
     this.isLoading = true;
     this.errorMessage = '';
@@ -83,6 +98,7 @@ export struct ProductDetail {
         PageHeader({
           title: AppStrings.detailTitle,
           onBack: () => {
+            // 【讲解点】详情页是 NavDestination，返回使用页面栈 pop，而不是 router.back。
             this.pageStack.pop();
           }
         })
@@ -112,15 +128,20 @@ export struct ProductDetail {
     }
     .hideTitleBar(true)
     .backgroundColor(AppColors.background)
+    // 【讲解点】NavDestination 就绪后再读取参数，保证组件导航上下文可用。
     .onReady((context: NavDestinationContext) => {
       this.handleNavReady(context);
     })
   }
 
-  /** 商品大图、标题、价格、描述等主要内容 */
+  /**
+   * 【讲解点】详情内容布局：
+   * Stack 叠加商品大图和“已售出”角标；外层 Column 承载信息卡；
+   * 价格、标题、分类、成色、包邮、描述、卖家均来自 this.product。
+   */
   @Builder
   buildProductContent() {
-    Column({ space: AppSizes.sectionGap }) {
+    Column({ space: AppSizes.itemGap }) {
       Stack({ alignContent: Alignment.TopEnd }) {
         Image(getProductImage(this.product.image))
           .width(AppSizes.fullWidth)
@@ -131,6 +152,7 @@ export struct ProductDetail {
         if (this.product.isSold) {
           Text(AppStrings.sold)
             .fontSize(AppSizes.fontCaption)
+            .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.textOnPrimary)
             .backgroundColor(AppColors.mask)
             .padding({
@@ -145,12 +167,39 @@ export struct ProductDetail {
       }
       .width(AppSizes.fullWidth)
       .height(AppSizes.detailImageHeight)
+      .borderRadius(AppSizes.cardRadius)
+      .border({
+        width: AppSizes.borderWidth,
+        color: AppColors.cardBorder
+      })
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
+      .clip(true)
 
       Column({ space: AppSizes.itemGap }) {
-        Text(formatPrice(this.product.price))
-          .fontSize(AppSizes.fontPriceLarge)
-          .fontWeight(FontWeight.Bold)
-          .fontColor(this.product.isSold ? AppColors.textTertiary : AppColors.price)
+        Row() {
+          Text(formatPrice(this.product.price))
+            .fontSize(AppSizes.fontPriceLarge)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(this.product.isSold ? AppColors.textTertiary : AppColors.price)
+
+          Blank()
+
+          Text(this.product.isSold ? AppStrings.sold : AppStrings.onSale)
+            .fontSize(AppSizes.fontCaption)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(this.product.isSold ? AppColors.soldTagText : AppColors.success)
+            .backgroundColor(this.product.isSold ?
+              AppColors.soldTagBackground : AppColors.successLight)
+            .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+            .borderRadius(AppSizes.smallRadius)
+        }
+        .width(AppSizes.fullWidth)
+        .alignItems(VerticalAlign.Center)
 
         Text(this.product.title)
           .width(AppSizes.fullWidth)
@@ -162,6 +211,7 @@ export struct ProductDetail {
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
           Text(this.product.category)
             .fontSize(AppSizes.fontCaption)
+            .fontWeight(FontWeight.Medium)
             .fontColor(AppColors.primary)
             .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
             .margin({ right: AppSizes.smallGap, bottom: AppSizes.tinyGap })
@@ -181,10 +231,11 @@ export struct ProductDetail {
           if (this.product.isFreeShipping) {
             Text(AppStrings.freeShippingTag)
               .fontSize(AppSizes.fontCaption)
+              .fontWeight(FontWeight.Medium)
               .fontColor(AppColors.success)
               .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
               .margin({ right: AppSizes.smallGap, bottom: AppSizes.tinyGap })
-              .backgroundColor(AppColors.surface)
+              .backgroundColor(AppColors.successLight)
               .borderRadius(AppSizes.smallRadius)
           }
         }
@@ -207,38 +258,98 @@ export struct ProductDetail {
           .lineHeight(AppSizes.lineHeightBody)
           .textAlign(TextAlign.Start)
 
-        Text(AppStrings.sellerPrefix + this.product.sellerName)
-          .fontSize(AppSizes.fontBody)
-          .fontColor(AppColors.textTertiary)
+        Divider()
+          .color(AppColors.divider)
+          .strokeWidth(AppSizes.borderWidth)
+
+        Row({ space: AppSizes.smallGap }) {
+          Text(this.product.sellerName.length > 0 ?
+            this.product.sellerName.substring(0, 1) : '')
+            .width(AppSizes.avatarSize)
+            .height(AppSizes.avatarSize)
+            .textAlign(TextAlign.Center)
+            .fontSize(AppSizes.fontSubtitle)
+            .fontWeight(FontWeight.Medium)
+            .fontColor(AppColors.primary)
+            .backgroundColor(AppColors.primaryLight)
+            .borderRadius(AppSizes.pillRadius)
+
+          Text(AppStrings.sellerPrefix + this.product.sellerName)
+            .fontSize(AppSizes.fontBody)
+            .fontColor(AppColors.textTertiary)
+        }
+        .width(AppSizes.fullWidth)
+        .alignItems(VerticalAlign.Center)
       }
       .width(AppSizes.fullWidth)
-      .padding({
-        left: AppSizes.pagePadding,
-        right: AppSizes.pagePadding,
-        bottom: AppSizes.pagePadding
+      .padding(AppSizes.pagePadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.cardRadius)
+      .border({
+        width: AppSizes.borderWidth,
+        color: AppColors.cardBorder
+      })
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowSoft,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
       })
       .alignItems(HorizontalAlign.Start)
+
+      Text(AppStrings.detailTip)
+        .width(AppSizes.fullWidth)
+        .fontSize(AppSizes.fontCaption)
+        .fontColor(AppColors.textTertiary)
+        .textAlign(TextAlign.Center)
+        .padding({ top: AppSizes.tinyGap, bottom: AppSizes.smallGap })
     }
     .width(AppSizes.fullWidth)
+    .padding({
+      left: AppSizes.pagePadding,
+      right: AppSizes.pagePadding,
+      top: AppSizes.smallGap,
+      bottom: AppSizes.pagePadding
+    })
   }
 
-  /** 固定在底部的联系卖家按钮 */
+  /**
+   * 【讲解点】底部联系卖家：
+   * Button 点击后调用 promptAction.showToast；
+   * 外层使用悬浮卡片样式，和首页底部操作栏保持一致。
+   */
   @Builder
   buildBottomBar() {
-    Row() {
-      Button(AppStrings.contactSeller)
-        .width(AppSizes.fullWidth)
-        .height(AppSizes.buttonHeight)
-        .fontSize(AppSizes.fontSubtitle)
-        .fontWeight(FontWeight.Medium)
-        .fontColor(AppColors.textOnPrimary)
-        .backgroundColor(AppColors.primary)
-        .borderRadius(AppSizes.pillRadius)
-        .onClick(() => {
-          promptAction.showToast({
-            message: AppStrings.contactRequestSent
-          });
-        })
+    Column() {
+      Row() {
+        Button(AppStrings.contactSeller)
+          .width(AppSizes.fullWidth)
+          .height(AppSizes.buttonHeight)
+          .fontSize(AppSizes.fontSubtitle)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.textOnPrimary)
+          .backgroundColor(AppColors.primary)
+          .borderRadius(AppSizes.pillRadius)
+          .onClick(() => {
+            promptAction.showToast({
+              message: AppStrings.contactRequestSent
+            });
+          })
+      }
+      .width(AppSizes.fullWidth)
+      .padding(AppSizes.floatingBarPadding)
+      .backgroundColor(AppColors.surface)
+      .borderRadius(AppSizes.floatingBarRadius)
+      .border({
+        width: AppSizes.borderWidth,
+        color: AppColors.cardBorder
+      })
+      .shadow({
+        radius: AppSizes.cardShadowRadius,
+        color: AppColors.shadowStrong,
+        offsetX: 0,
+        offsetY: AppSizes.cardShadowOffsetY
+      })
     }
     .width(AppSizes.fullWidth)
     .padding({
@@ -247,7 +358,7 @@ export struct ProductDetail {
       top: AppSizes.smallGap,
       bottom: AppSizes.smallGap
     })
-    .backgroundColor(AppColors.surface)
+    .backgroundColor(AppColors.background)
   }
 
   /** 加载中 */
