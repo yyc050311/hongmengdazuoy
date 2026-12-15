@@ -28,8 +28,22 @@ struct MyPublish {
   @State soldCount: number = 0;
   /** 当前列表筛选：全部 / 在售 / 已售 */
   @State statusFilter: string = AppConfig.statusFilterAll;
+  /** 正在执行删除/上下架的商品 id，0 表示空闲，用于防止重复点击 */
+  @State processingProductId: number = 0;
 
   private rdbUtils: RdbUtils = RdbUtils.getInstance();
+  /** 页面是否存活，避免延时刷新在页面销毁后继续执行 */
+  private isActive: boolean = true;
+  /** 查询序号，只采用最后一次查询结果 */
+  private loadSequence: number = 0;
+
+  aboutToAppear(): void {
+    this.isActive = true;
+  }
+
+  aboutToDisappear(): void {
+    this.isActive = false;
+  }
 
   /**
    * 【讲解点】页面每次显示都会触发 onPageShow：
@@ -48,7 +62,9 @@ struct MyPublish {
   private refreshAfterWrite(): void {
     this.isLoading = true;
     setTimeout(() => {
-      this.loadProducts();
+      if (this.isActive) {
+        this.loadProducts();
+      }
     }, AppConfig.rdbRefreshDelay);
   }
 
@@ -58,19 +74,30 @@ struct MyPublish {
    * 查询完成后调用 updateSummaryCounts 同步统计数字。
    */
   private async loadProducts(): Promise<void> {
+    const requestId: number = ++this.loadSequence;
     this.isLoading = true;
     this.errorMessage = '';
     try {
       const context: common.Context = getContext(this) as common.Context;
       await this.rdbUtils.init(context);
-      this.products = await this.rdbUtils.getProductsBySeller(AppConfig.defaultSellerName);
+      const products: Product[] =
+        await this.rdbUtils.getProductsBySeller(AppConfig.defaultSellerName);
+      if (!this.isActive || requestId !== this.loadSequence) {
+        return;
+      }
+      this.products = products;
       this.updateSummaryCounts();
       console.info(`[CampusMarket] MyPublish loadProducts count=${this.products.length}`);
     } catch (error) {
+      if (!this.isActive || requestId !== this.loadSequence) {
+        return;
+      }
       this.errorMessage = AppStrings.loadFailed;
       console.error(`[CampusMarket] 加载我的发布失败: ${JSON.stringify(error)}`);
     } finally {
-      this.isLoading = false;
+      if (this.isActive && requestId === this.loadSequence) {
+        this.isLoading = false;
+      }
     }
   }
 
@@ -79,6 +106,9 @@ struct MyPublish {
    * 把 productId 放进 params，编辑页用 router.getParams() 读取。
    */
   private async openEdit(product: Product): Promise<void> {
+    if (this.processingProductId !== 0) {
+      return;
+    }
     try {
       const params: ProductIdParams = {
         productId: product.id
@@ -94,6 +124,9 @@ struct MyPublish {
 
   /** 去发布一件新闲置 */
   private async openPublish(): Promise<void> {
+    if (this.processingProductId !== 0) {
+      return;
+    }
     try {
       await router.pushUrl({ url: AppRoutes.publish });
     } catch (error) {
@@ -149,6 +182,9 @@ struct MyPublish {
    * 删除是不可逆操作，必须让用户确认。
    */
   private showDeleteDialog(product: Product): void {
+    if (this.processingProductId !== 0) {
+      return;
+    }
     AlertDialog.show({
       title: AppStrings.confirmDeleteTitle,
       message: AppStrings.confirmDeleteMessage,
@@ -174,15 +210,25 @@ struct MyPublish {
    * await deleteProduct(id) 执行 DELETE，成功后 Toast 并 refreshAfterWrite。
    */
   private async deleteProduct(id: number): Promise<void> {
+    if (this.processingProductId !== 0) {
+      return;
+    }
+    this.processingProductId = id;
     try {
       const context: common.Context = getContext(this) as common.Context;
       await this.rdbUtils.init(context);
-      await this.rdbUtils.deleteProduct(id);
+      const rows: number = await this.rdbUtils.deleteProduct(id);
+      if (rows <= 0) {
+        promptAction.showToast({ message: AppStrings.operationFailed });
+        return;
+      }
       promptAction.showToast({ message: AppStrings.deleteSuccess });
       this.refreshAfterWrite();
     } catch (error) {
       console.error(`删除商品失败: ${JSON.stringify(error)}`);
       promptAction.showToast({ message: AppStrings.operationFailed });
+    } finally {
+      this.processingProductId = 0;
     }
   }
 
@@ -192,15 +238,26 @@ struct MyPublish {
    * 按钮文字和颜色由 product.isSold 条件表达式决定。
    */
   private async toggleSoldStatus(product: Product): Promise<void> {
+    if (this.processingProductId !== 0) {
+      return;
+    }
+    this.processingProductId = product.id;
     try {
       const context: common.Context = getContext(this) as common.Context;
       await this.rdbUtils.init(context);
-      await this.rdbUtils.updateSoldStatus(product.id, !product.isSold);
+      const rows: number =
+        await this.rdbUtils.updateSoldStatus(product.id, !product.isSold);
+      if (rows <= 0) {
+        promptAction.showToast({ message: AppStrings.operationFailed });
+        return;
+      }
       promptAction.showToast({ message: AppStrings.statusUpdated });
       this.refreshAfterWrite();
     } catch (error) {
       console.error(`更新商品状态失败: ${JSON.stringify(error)}`);
       promptAction.showToast({ message: AppStrings.operationFailed });
+    } finally {
+      this.processingProductId = 0;
     }
   }
 
@@ -438,6 +495,7 @@ struct MyPublish {
           .fontColor(AppColors.primary)
           .backgroundColor(AppColors.primaryLight)
           .borderRadius(AppSizes.pillRadius)
+          .enabled(this.processingProductId === 0)
           .onClick(() => {
             this.openEdit(product);
           })
@@ -450,6 +508,7 @@ struct MyPublish {
           .fontColor(product.isSold ? AppColors.success : AppColors.warning)
           .backgroundColor(product.isSold ? AppColors.successLight : AppColors.warningLight)
           .borderRadius(AppSizes.pillRadius)
+          .enabled(this.processingProductId === 0)
           .onClick(() => {
             this.toggleSoldStatus(product);
           })
@@ -462,6 +521,7 @@ struct MyPublish {
           .fontColor(AppColors.danger)
           .backgroundColor(AppColors.dangerLight)
           .borderRadius(AppSizes.pillRadius)
+          .enabled(this.processingProductId === 0)
           .onClick(() => {
             this.showDeleteDialog(product);
           })

@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { relationalStore } from '@kit.ArkData';
-import { AppStrings, DbMessages } from '../common/Constants';
+import { AppConfig, AppStrings, DbMessages } from '../common/Constants';
 import { Product, ProductTable } from '../model/Product';
 import { createDemoProducts } from './SeedData';
 
@@ -318,13 +318,14 @@ export class RdbUtils {
   }
 
   /**
-   * 【讲解点】首页联合查询：标题关键词 + 分类。
+   * 【讲解点】首页联合查询：标题关键词 + 分类 + 排序。
    * - 关键词：predicates.like(title, '%关键词%')
    * - 分类：predicates.equalTo(category, 分类)
-   * - 排序：orderByDesc(createdAt)
+   * - 排序：最新发布按 createdAt 倒序，价格排序按 price 升序/降序
    * 两个条件同时存在时默认按 AND 组合；空字符串表示不限制该条件。
    */
-  async getProductsByFilter(keyword: string, categoryFilter: string): Promise<Product[]> {
+  async getProductsByFilter(keyword: string, categoryFilter: string,
+    sortType: string = AppConfig.sortLatest): Promise<Product[]> {
     const trimmedKeyword: string = keyword.trim();
     const trimmedCategory: string = categoryFilter.trim();
 
@@ -339,7 +340,13 @@ export class RdbUtils {
       predicates.equalTo(ProductTable.category, trimmedCategory);
     }
 
-    predicates.orderByDesc(ProductTable.createdAt);
+    if (sortType === AppConfig.sortPriceAsc) {
+      predicates.orderByAsc(ProductTable.price);
+    } else if (sortType === AppConfig.sortPriceDesc) {
+      predicates.orderByDesc(ProductTable.price);
+    } else {
+      predicates.orderByDesc(ProductTable.createdAt);
+    }
     return await this.queryProducts(predicates);
   }
 

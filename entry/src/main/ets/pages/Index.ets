@@ -20,6 +20,12 @@ interface QuoteResponse {
   from?: string;
 }
 
+/** 首页排序选项：value 传给数据库层，label 显示在界面上 */
+interface SortOption {
+  value: string;
+  label: string;
+}
+
 /**
  * 首页：商品浏览 + 今日寄语。
  *
@@ -46,6 +52,8 @@ struct Index {
   @State keyword: string = '';
   /** 当前选中的分类，“全部”表示不过滤 */
   @State selectedCategory: string = AppStrings.allCategories;
+  /** 当前排序方式，默认最新发布 */
+  @State sortType: string = AppConfig.sortLatest;
   /** true 显示 Grid，false 显示 List */
   @State isGridView: boolean = true;
   /** 商品加载状态 */
@@ -65,6 +73,8 @@ struct Index {
   private quoteRequest: http.HttpRequest | null = null;
   /** 页面是否仍然存活，避免异步回调更新已销毁的页面 */
   private isActive: boolean = true;
+  /** 查询序号：快速连续切换筛选/排序时，只采用最后一次查询结果 */
+  private loadSequence: number = 0;
 
   aboutToAppear(): void {
     this.isActive = true;
@@ -94,6 +104,7 @@ struct Index {
    * 页面可能先于 EntryAbility 的异步初始化执行，所以这里再 await 一次 init。
    */
   private async loadProducts(): Promise<void> {
+    const requestId: number = ++this.loadSequence;
     this.isLoading = true;
     this.errorMessage = '';
     try {
@@ -106,14 +117,25 @@ struct Index {
       if (this.selectedCategory !== AppStrings.allCategories) {
         categoryFilter = this.selectedCategory;
       }
-      // 【讲解点】关键词 LIKE + 分类 equalTo + createdAt 倒序，由 RdbUtils 统一执行。
-      this.products = await this.rdbUtils.getProductsByFilter(this.keyword, categoryFilter);
+      // 【讲解点】关键词 LIKE + 分类 equalTo + 排序，由 RdbUtils 统一执行。
+      const products: Product[] = await this.rdbUtils.getProductsByFilter(
+        this.keyword, categoryFilter, this.sortType);
+      // 只有最后一次查询才能更新页面，避免旧请求覆盖新结果
+      if (requestId !== this.loadSequence) {
+        return;
+      }
+      this.products = products;
       console.info(`[CampusMarket] loadProducts count=${this.products.length}`);
     } catch (error) {
+      if (requestId !== this.loadSequence) {
+        return;
+      }
       this.errorMessage = AppStrings.loadFailed;
       console.error(`[CampusMarket] 加载商品失败: ${JSON.stringify(error)}`);
     } finally {
-      this.isLoading = false;
+      if (requestId === this.loadSequence) {
+        this.isLoading = false;
+      }
     }
   }
 
@@ -198,6 +220,24 @@ struct Index {
       return;
     }
     this.selectedCategory = category;
+    this.loadProducts();
+  }
+
+  /** 首页可选的排序方式 */
+  private getSortOptions(): SortOption[] {
+    return [
+      { value: AppConfig.sortLatest, label: AppStrings.sortLatest },
+      { value: AppConfig.sortPriceAsc, label: AppStrings.sortPriceAsc },
+      { value: AppConfig.sortPriceDesc, label: AppStrings.sortPriceDesc }
+    ];
+  }
+
+  /** 切换排序方式后重新查库 */
+  private onSortClick(sortType: string): void {
+    if (this.sortType === sortType) {
+      return;
+    }
+    this.sortType = sortType;
     this.loadProducts();
   }
 
@@ -301,6 +341,7 @@ struct Index {
       if (this.hasActiveFilters()) {
         this.buildActiveFilterBar()
       }
+      this.buildSortBar()
       this.buildSectionHeader()
 
       if (this.isLoading) {
@@ -423,6 +464,43 @@ struct Index {
       offsetX: 0,
       offsetY: AppSizes.cardShadowOffsetY
     })
+  }
+
+  /**
+   * 排序栏：最新发布 / 价格从低到高 / 价格从高到低。
+   * 点击后把排序值传给 RdbUtils，由数据库 ORDER BY 完成排序。
+   */
+  @Builder
+  buildSortBar() {
+    Row({ space: AppSizes.smallGap }) {
+      Text(AppStrings.sortLabel)
+        .fontSize(AppSizes.fontCaption)
+        .fontColor(AppColors.textTertiary)
+
+      ForEach(this.getSortOptions(), (option: SortOption) => {
+        Button(option.label)
+          .height(AppSizes.compactButtonHeight)
+          .fontSize(AppSizes.fontCaption)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(this.sortType === option.value ?
+            AppColors.primary : AppColors.textSecondary)
+          .backgroundColor(this.sortType === option.value ?
+            AppColors.primaryLight : AppColors.transparent)
+          .borderRadius(AppSizes.pillRadius)
+          .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+          .onClick(() => {
+            this.onSortClick(option.value);
+          })
+      }, (option: SortOption) => option.value)
+    }
+    .width(AppSizes.fullWidth)
+    .padding({
+      left: AppSizes.pagePadding,
+      right: AppSizes.pagePadding,
+      top: AppSizes.tinyGap,
+      bottom: AppSizes.tinyGap
+    })
+    .alignItems(VerticalAlign.Center)
   }
 
   /**

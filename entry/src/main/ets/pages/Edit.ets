@@ -142,6 +142,10 @@ struct Edit {
       };
       const rows: number = await this.rdbUtils.updateProduct(product);
       console.info(`[CampusMarket] Edit updated rows=${rows}`);
+      if (rows <= 0) {
+        promptAction.showToast({ message: AppStrings.operationFailed });
+        return;
+      }
 
       // 返回“我的发布”，页面 onPageShow 会重新查询并显示修改后的内容
       promptAction.showToast({ message: AppStrings.saveSuccess });

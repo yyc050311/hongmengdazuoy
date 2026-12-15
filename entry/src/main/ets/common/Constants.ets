@@ -232,6 +232,11 @@ export class AppConfig {
   static readonly statusFilterAll: string = 'all';
   static readonly statusFilterOnSale: string = 'onSale';
   static readonly statusFilterSold: string = 'sold';
+
+  /** 首页排序值：最新发布 / 价格升序 / 价格降序 */
+  static readonly sortLatest: string = 'latest';
+  static readonly sortPriceAsc: string = 'priceAsc';
+  static readonly sortPriceDesc: string = 'priceDesc';
 }
 
 /**
@@ -280,6 +285,12 @@ export class AppStrings {
   /** 首页视图切换 */
   static readonly gridView: string = '网格';
   static readonly listView: string = '列表';
+
+  /** 首页排序 */
+  static readonly sortLabel: string = '排序';
+  static readonly sortLatest: string = '最新发布';
+  static readonly sortPriceAsc: string = '价格从低到高';
+  static readonly sortPriceDesc: string = '价格从高到低';
 
   /** 首页第三方名言卡片 */
   static readonly quoteTitle: string = '今日寄语';

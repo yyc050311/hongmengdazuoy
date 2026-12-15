@@ -103,6 +103,10 @@ struct Publish {
       // 第四步：await 插入，拿到自增 id
       const rowId: number = await this.rdbUtils.insertProduct(product);
       console.info(`[CampusMarket] handlePublish inserted id=${rowId}`);
+      if (rowId <= 0) {
+        promptAction.showToast({ message: AppStrings.operationFailed });
+        return;
+      }
 
       // 第五步：提示成功后返回上一页，首页 onPageShow 会重新查询
       promptAction.showToast({ message: AppStrings.publishSuccess });
