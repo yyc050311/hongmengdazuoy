@@ -130,6 +130,14 @@ export class AppSizes {
   static readonly actionButtonHeight: number = 36;
   /** 搜索按钮宽度 */
   static readonly searchButtonWidth: number = 72;
+  /** 搜索框内清空按钮尺寸 */
+  static readonly searchClearButtonSize: number = 32;
+  /** 图片选中角标尺寸 */
+  static readonly presetCheckSize: number = 22;
+  /** 空态插图尺寸 */
+  static readonly emptyImageSize: number = 88;
+  /** 紧凑型筛选按钮高度 */
+  static readonly compactButtonHeight: number = 30;
   /** 重试按钮宽度 */
   static readonly retryButtonWidth: number = 120;
 
@@ -219,6 +227,11 @@ export class AppConfig {
   static readonly networkTimeout: number = 5000;
   /** 页面重新显示后等待 RDB 读连接同步的延迟，单位毫秒 */
   static readonly rdbRefreshDelay: number = 300;
+
+  /** “我的发布”状态筛选值：全部 / 在售 / 已售 */
+  static readonly statusFilterAll: string = 'all';
+  static readonly statusFilterOnSale: string = 'onSale';
+  static readonly statusFilterSold: string = 'sold';
 }
 
 /**
@@ -244,13 +257,19 @@ export class AppStrings {
 
   static readonly search: string = '搜索';
   static readonly searchPlaceholder: string = '搜索你想要的宝贝';
+  static readonly clearSymbol: string = '×';
   static readonly emptyProducts: string = '还没有商品，去发布第一件闲置吧';
   static readonly emptyMyProducts: string = '你还没有发布过商品';
   static readonly emptyMyHint: string = '发布后会显示在这里，支持编辑和上下架';
   static readonly goPublish: string = '去发布';
   static readonly clearFilters: string = '清除筛选';
-  static readonly manageHint: string = '编辑、上下架或删除你的闲置';
+  static readonly activeFilterPrefix: string = '已筛选';
+  static readonly keywordFilterPrefix: string = '关键词：';
+  static readonly manageHint: string = '点击统计可筛选，支持编辑、上下架或删除';
   static readonly emptySearchResult: string = '没有找到相关商品';
+  static readonly emptyFilteredOnSale: string = '暂无在售商品';
+  static readonly emptyFilteredSold: string = '暂无已售商品';
+  static readonly viewAll: string = '查看全部';
   static readonly loading: string = '加载中...';
   static readonly loadingProduct: string = '加载商品中...';
   static readonly loadFailed: string = '加载失败，请稍后重试';
@@ -272,8 +291,11 @@ export class AppStrings {
 
   /** 详情页 */
   static readonly contactSeller: string = '联系卖家';
+  static readonly soldContactDisabled: string = '该商品已售出';
+  static readonly soldCannotContact: string = '该商品已售出，无法联系卖家';
   static readonly contactRequestSent: string = '已发送联系请求';
   static readonly sellerPrefix: string = '卖家：';
+  static readonly publishedAtPrefix: string = '发布于 ';
   static readonly detailTip: string = '校园面交 · 请当面验货后再确认交易';
 
   /** 操作按钮 */
@@ -304,6 +326,8 @@ export class AppStrings {
   static readonly longPressDeleteHint: string = '长按商品可删除';
 
   /** 表单相关 */
+  static readonly requiredMark: string = '*';
+  static readonly selectedCheck: string = '✓';
   static readonly titleLabel: string = '商品标题';
   static readonly titlePlaceholder: string = '请输入商品标题';
   static readonly priceLabel: string = '价格';

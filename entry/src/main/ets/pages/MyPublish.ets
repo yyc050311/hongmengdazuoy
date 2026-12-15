@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { promptAction, router } from '@kit.ArkUI';
-import { AppColors, AppConfig, AppRoutes, AppSizes, AppStrings } from '../common/Constants';
+import { AppColors, AppConfig, AppImages, AppRoutes, AppSizes, AppStrings } from '../common/Constants';
 import { formatPrice, getProductImage } from '../common/ProductUtils';
 import { PageHeader } from '../components/PageHeader';
 import { RdbUtils } from '../database/RdbUtils';
@@ -26,6 +26,8 @@ struct MyPublish {
   @State totalCount: number = 0;
   @State onSaleCount: number = 0;
   @State soldCount: number = 0;
+  /** 当前列表筛选：全部 / 在售 / 已售 */
+  @State statusFilter: string = AppConfig.statusFilterAll;
 
   private rdbUtils: RdbUtils = RdbUtils.getInstance();
 
@@ -119,6 +121,28 @@ struct MyPublish {
     this.soldCount = sold;
   }
 
+  /** 根据顶部统计筛选返回当前要展示的商品 */
+  private getFilteredProducts(): Product[] {
+    if (this.statusFilter === AppConfig.statusFilterOnSale) {
+      return this.products.filter((product: Product) => !product.isSold);
+    }
+    if (this.statusFilter === AppConfig.statusFilterSold) {
+      return this.products.filter((product: Product) => product.isSold);
+    }
+    return this.products;
+  }
+
+  /** 筛选结果为空时的提示文案 */
+  private getFilteredEmptyText(): string {
+    if (this.statusFilter === AppConfig.statusFilterSold) {
+      return AppStrings.emptyFilteredSold;
+    }
+    if (this.statusFilter === AppConfig.statusFilterOnSale) {
+      return AppStrings.emptyFilteredOnSale;
+    }
+    return AppStrings.emptyMyProducts;
+  }
+
   /**
    * 【讲解点】AlertDialog 二次确认：
    * primaryButton 为取消，secondaryButton 才真正调用 deleteProduct；
@@ -208,6 +232,8 @@ struct MyPublish {
 
           if (this.products.length === 0) {
             this.buildEmptyState()
+          } else if (this.getFilteredProducts().length === 0) {
+            this.buildFilteredEmptyState()
           } else {
             this.buildProductList()
           }
@@ -226,9 +252,12 @@ struct MyPublish {
   buildSummaryCard() {
     Column({ space: AppSizes.smallGap }) {
       Row() {
-        this.buildSummaryStat(this.totalCount, AppStrings.summaryAll, AppColors.primary)
-        this.buildSummaryStat(this.onSaleCount, AppStrings.summaryOnSale, AppColors.success)
-        this.buildSummaryStat(this.soldCount, AppStrings.summarySold, AppColors.textSecondary)
+        this.buildSummaryStat(this.totalCount, AppStrings.summaryAll, AppColors.primary,
+          AppConfig.statusFilterAll)
+        this.buildSummaryStat(this.onSaleCount, AppStrings.summaryOnSale, AppColors.success,
+          AppConfig.statusFilterOnSale)
+        this.buildSummaryStat(this.soldCount, AppStrings.summarySold, AppColors.textSecondary,
+          AppConfig.statusFilterSold)
 
         Button(AppStrings.publish)
           .height(AppSizes.actionButtonHeight)
@@ -266,9 +295,9 @@ struct MyPublish {
     .alignItems(HorizontalAlign.Start)
   }
 
-  /** 概览数字 */
+  /** 概览数字：点击后按“全部 / 在售 / 已售”筛选下方列表 */
   @Builder
-  buildSummaryStat(value: number, label: string, color: string) {
+  buildSummaryStat(value: number, label: string, color: string, filter: string) {
     Column({ space: AppSizes.tinyGap }) {
       Text(value.toString())
         .fontSize(AppSizes.fontSummaryNumber)
@@ -277,10 +306,23 @@ struct MyPublish {
 
       Text(label)
         .fontSize(AppSizes.fontCaption)
-        .fontColor(AppColors.textTertiary)
+        .fontColor(this.statusFilter === filter ?
+          AppColors.textPrimary : AppColors.textTertiary)
     }
     .layoutWeight(1)
+    .padding({
+      left: AppSizes.tinyGap,
+      right: AppSizes.tinyGap,
+      top: AppSizes.smallGap,
+      bottom: AppSizes.smallGap
+    })
+    .backgroundColor(this.statusFilter === filter ?
+      AppColors.inputBackground : AppColors.transparent)
+    .borderRadius(AppSizes.smallRadius)
     .alignItems(HorizontalAlign.Start)
+    .onClick(() => {
+      this.statusFilter = filter;
+    })
   }
 
   /** 商品卡片上的小标签 */
@@ -306,7 +348,7 @@ struct MyPublish {
   @Builder
   buildProductList() {
     List({ space: AppSizes.itemGap }) {
-      ForEach(this.products, (product: Product) => {
+      ForEach(this.getFilteredProducts(), (product: Product) => {
         ListItem() {
           this.buildProductRow(product)
         }
@@ -487,10 +529,50 @@ struct MyPublish {
     .justifyContent(FlexAlign.Center)
   }
 
+  /** 状态筛选没有结果时的空态 */
+  @Builder
+  buildFilteredEmptyState() {
+    Column({ space: AppSizes.itemGap }) {
+      Image(getProductImage(AppImages.defaultImage))
+        .width(AppSizes.emptyImageSize)
+        .height(AppSizes.emptyImageSize)
+        .objectFit(ImageFit.Contain)
+        .opacity(AppSizes.opacityMuted)
+
+      Text(this.getFilteredEmptyText())
+        .fontSize(AppSizes.fontSubtitle)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.textPrimary)
+        .textAlign(TextAlign.Center)
+
+      Button(AppStrings.viewAll)
+        .height(AppSizes.buttonHeight)
+        .fontSize(AppSizes.fontBody)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.textOnPrimary)
+        .backgroundColor(AppColors.primary)
+        .borderRadius(AppSizes.pillRadius)
+        .padding({ left: AppSizes.sectionGap, right: AppSizes.sectionGap })
+        .onClick(() => {
+          this.statusFilter = AppConfig.statusFilterAll;
+        })
+    }
+    .width(AppSizes.fullWidth)
+    .layoutWeight(1)
+    .padding(AppSizes.pagePadding)
+    .justifyContent(FlexAlign.Center)
+  }
+
   /** 空列表：引导去发布 */
   @Builder
   buildEmptyState() {
     Column({ space: AppSizes.itemGap }) {
+      Image(getProductImage(AppImages.defaultImage))
+        .width(AppSizes.emptyImageSize)
+        .height(AppSizes.emptyImageSize)
+        .objectFit(ImageFit.Contain)
+        .opacity(AppSizes.opacityMuted)
+
       Text(AppStrings.emptyMyProducts)
         .fontSize(AppSizes.fontSubtitle)
         .fontWeight(FontWeight.Medium)

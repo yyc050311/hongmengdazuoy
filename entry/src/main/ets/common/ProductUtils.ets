@@ -5,6 +5,7 @@ import { AppConfig, AppImages, AppStrings } from './Constants';
  *
  * 【讲解点】
  * - formatPrice：统一金额格式，避免各页面重复拼接；
+ * - formatDateTime：把时间戳格式化为详情页可读的日期；
  * - getProductImage：数据库只存图片 key，展示时再映射到 $r 资源。
  */
 
@@ -14,6 +15,27 @@ import { AppConfig, AppImages, AppStrings } from './Constants';
  */
 export function formatPrice(price: number): string {
   return AppStrings.currencySymbol + price.toFixed(AppConfig.priceFractionDigits);
+}
+
+/** 个位数补零，保证日期时间始终是两位数 */
+function padTwo(value: number): string {
+  return value < 10 ? '0' + value.toString() : value.toString();
+}
+
+/**
+ * 把创建时间戳格式化为 YYYY-MM-DD HH:mm。
+ * 时间戳无效时返回空字符串，页面据此隐藏发布时间。
+ */
+export function formatDateTime(timestamp: number): string {
+  if (timestamp <= 0) {
+    return '';
+  }
+  const date: Date = new Date(timestamp);
+  const datePart: string =
+    `${date.getFullYear()}-${padTwo(date.getMonth() + 1)}-${padTwo(date.getDate())}`;
+  const timePart: string =
+    `${padTwo(date.getHours())}:${padTwo(date.getMinutes())}`;
+  return `${datePart} ${timePart}`;
 }
 
 /**

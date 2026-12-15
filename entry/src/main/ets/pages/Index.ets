@@ -183,6 +183,15 @@ struct Index {
     this.loadProducts();
   }
 
+  /** 清空搜索框并恢复当前分类下的全部商品 */
+  private clearKeyword(): void {
+    if (this.keyword.length === 0) {
+      return;
+    }
+    this.keyword = '';
+    this.loadProducts();
+  }
+
   /** 切换分类后重新查库 */
   private onCategoryClick(category: string): void {
     if (this.selectedCategory === category) {
@@ -289,6 +298,9 @@ struct Index {
       this.buildHeroHeader()
       this.buildQuoteCard()
       this.buildCategoryBar()
+      if (this.hasActiveFilters()) {
+        this.buildActiveFilterBar()
+      }
       this.buildSectionHeader()
 
       if (this.isLoading) {
@@ -333,22 +345,45 @@ struct Index {
       .alignItems(HorizontalAlign.Start)
 
       Row({ space: AppSizes.smallGap }) {
-        TextInput({ placeholder: AppStrings.searchPlaceholder, text: this.keyword })
-          .layoutWeight(1)
-          .height(AppSizes.searchBarHeight)
-          .fontSize(AppSizes.fontBody)
-          .fontColor(AppColors.textPrimary)
-          .placeholderColor(AppColors.textTertiary)
-          .backgroundColor(AppColors.surface)
-          .borderRadius(AppSizes.pillRadius)
-          .padding({ left: AppSizes.pagePadding, right: AppSizes.pagePadding })
-          .enterKeyType(EnterKeyType.Search)
-          .onChange((value: string) => {
-            this.keyword = value;
-          })
-          .onSubmit(() => {
-            this.onSearch();
-          })
+        Stack({ alignContent: Alignment.End }) {
+          TextInput({ placeholder: AppStrings.searchPlaceholder, text: this.keyword })
+            .width(AppSizes.fullWidth)
+            .height(AppSizes.searchBarHeight)
+            .fontSize(AppSizes.fontBody)
+            .fontColor(AppColors.textPrimary)
+            .placeholderColor(AppColors.textTertiary)
+            .backgroundColor(AppColors.surface)
+            .borderRadius(AppSizes.pillRadius)
+            .padding({
+              left: AppSizes.pagePadding,
+              right: this.keyword.length > 0 ?
+                AppSizes.searchClearButtonSize + AppSizes.smallGap : AppSizes.pagePadding
+            })
+            .enterKeyType(EnterKeyType.Search)
+            .onChange((value: string) => {
+              this.keyword = value;
+            })
+            .onSubmit(() => {
+              this.onSearch();
+            })
+
+          if (this.keyword.length > 0) {
+            Button(AppStrings.clearSymbol)
+              .width(AppSizes.searchClearButtonSize)
+              .height(AppSizes.searchClearButtonSize)
+              .fontSize(AppSizes.fontSubtitle)
+              .fontColor(AppColors.textTertiary)
+              .backgroundColor(AppColors.inputBackground)
+              .borderRadius(AppSizes.searchClearButtonSize / 2)
+              .padding(0)
+              .margin({ right: AppSizes.tinyGap })
+              .onClick(() => {
+                this.clearKeyword();
+              })
+          }
+        }
+        .layoutWeight(1)
+        .height(AppSizes.searchBarHeight)
 
         Button(AppStrings.search)
           .width(AppSizes.searchButtonWidth)
@@ -552,6 +587,64 @@ struct Index {
     .listDirection(Axis.Horizontal)
     .scrollBar(BarState.Off)
     .padding({ left: AppSizes.pagePadding, right: AppSizes.pagePadding })
+  }
+
+  /**
+   * 当前筛选条件提示栏：
+   * 搜索词或分类生效时显示，并提供一键清除入口，避免用户忘记自己筛选了什么。
+   */
+  @Builder
+  buildActiveFilterBar() {
+    Row({ space: AppSizes.smallGap }) {
+      Text(AppStrings.activeFilterPrefix)
+        .fontSize(AppSizes.fontCaption)
+        .fontColor(AppColors.textTertiary)
+
+      if (this.selectedCategory !== AppStrings.allCategories) {
+        Text(this.selectedCategory)
+          .fontSize(AppSizes.fontCaption)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.primary)
+          .backgroundColor(AppColors.primaryLight)
+          .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+          .borderRadius(AppSizes.pillRadius)
+          .maxLines(AppConfig.singleLineMaxLines)
+      }
+
+      if (this.keyword.trim().length > 0) {
+        Text(AppStrings.keywordFilterPrefix + this.keyword.trim())
+          .layoutWeight(1)
+          .fontSize(AppSizes.fontCaption)
+          .fontColor(AppColors.textSecondary)
+          .backgroundColor(AppColors.inputBackground)
+          .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+          .borderRadius(AppSizes.pillRadius)
+          .maxLines(AppConfig.singleLineMaxLines)
+          .textOverflow({ overflow: TextOverflow.Ellipsis })
+      } else {
+        Blank()
+      }
+
+      Button(AppStrings.clearFilters)
+        .height(AppSizes.compactButtonHeight)
+        .fontSize(AppSizes.fontCaption)
+        .fontWeight(FontWeight.Medium)
+        .fontColor(AppColors.primary)
+        .backgroundColor(AppColors.primaryLight)
+        .borderRadius(AppSizes.pillRadius)
+        .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+        .onClick(() => {
+          this.clearFilters();
+        })
+    }
+    .width(AppSizes.fullWidth)
+    .padding({
+      left: AppSizes.pagePadding,
+      right: AppSizes.pagePadding,
+      top: AppSizes.tinyGap,
+      bottom: AppSizes.tinyGap
+    })
+    .alignItems(VerticalAlign.Center)
   }
 
   /** 卡片上的小标签 */
@@ -919,6 +1012,12 @@ struct Index {
   @Builder
   buildEmptyState() {
     Column({ space: AppSizes.itemGap }) {
+      Image(getProductImage(AppImages.defaultImage))
+        .width(AppSizes.emptyImageSize)
+        .height(AppSizes.emptyImageSize)
+        .objectFit(ImageFit.Contain)
+        .opacity(AppSizes.opacityMuted)
+
       Text(this.getEmptyText())
         .fontSize(AppSizes.fontBody)
         .fontColor(AppColors.textSecondary)

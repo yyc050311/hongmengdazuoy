@@ -35,7 +35,17 @@ export struct ProductForm {
     Column({ space: AppSizes.itemGap }) {
       // 标题
       Column({ space: AppSizes.smallGap }) {
-        this.buildFieldLabel(AppStrings.titleLabel)
+        Row() {
+          this.buildFieldLabel(AppStrings.titleLabel, true)
+          Blank()
+          Text(`${this.title.length}/${AppConfig.maxTitleLength}`)
+            .fontSize(AppSizes.fontCaption)
+            .fontColor(this.title.length >= AppConfig.maxTitleLength ?
+              AppColors.warning : AppColors.textTertiary)
+        }
+        .width(AppSizes.fullWidth)
+        .alignItems(VerticalAlign.Center)
+
         TextInput({ placeholder: AppStrings.titlePlaceholder, text: this.title })
           .width(AppSizes.fullWidth)
           .height(AppSizes.inputHeight)
@@ -64,20 +74,32 @@ export struct ProductForm {
 
       // 价格
       Column({ space: AppSizes.smallGap }) {
-        this.buildFieldLabel(AppStrings.priceLabel)
-        TextInput({ placeholder: AppStrings.pricePlaceholder, text: this.priceText })
-          .width(AppSizes.fullWidth)
-          .height(AppSizes.inputHeight)
-          .type(InputType.NUMBER_DECIMAL)
-          .fontSize(AppSizes.fontBody)
-          .fontColor(AppColors.textPrimary)
-          .placeholderColor(AppColors.textTertiary)
-          .backgroundColor(AppColors.inputBackground)
-          .borderRadius(AppSizes.smallRadius)
-          .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
-          .onChange((value: string) => {
-            this.priceText = value;
-          })
+        this.buildFieldLabel(AppStrings.priceLabel, true)
+        Row({ space: AppSizes.smallGap }) {
+          Text(AppStrings.currencySymbol)
+            .fontSize(AppSizes.fontSubtitle)
+            .fontWeight(FontWeight.Bold)
+            .fontColor(AppColors.price)
+
+          TextInput({ placeholder: AppStrings.pricePlaceholder, text: this.priceText })
+            .layoutWeight(1)
+            .height(AppSizes.inputHeight)
+            .type(InputType.NUMBER_DECIMAL)
+            .fontSize(AppSizes.fontBody)
+            .fontColor(AppColors.textPrimary)
+            .placeholderColor(AppColors.textTertiary)
+            .backgroundColor(AppColors.transparent)
+            .padding(0)
+            .onChange((value: string) => {
+              this.priceText = value;
+            })
+        }
+        .width(AppSizes.fullWidth)
+        .height(AppSizes.inputHeight)
+        .padding({ left: AppSizes.smallGap, right: AppSizes.smallGap })
+        .backgroundColor(AppColors.inputBackground)
+        .borderRadius(AppSizes.smallRadius)
+        .alignItems(VerticalAlign.Center)
       }
       .width(AppSizes.fullWidth)
       .padding(AppSizes.sectionCardPadding)
@@ -93,7 +115,17 @@ export struct ProductForm {
 
       // 描述
       Column({ space: AppSizes.smallGap }) {
-        this.buildFieldLabel(AppStrings.descriptionLabel)
+        Row() {
+          this.buildFieldLabel(AppStrings.descriptionLabel, false)
+          Blank()
+          Text(`${this.description.length}/${AppConfig.maxDescriptionLength}`)
+            .fontSize(AppSizes.fontCaption)
+            .fontColor(this.description.length >= AppConfig.maxDescriptionLength ?
+              AppColors.warning : AppColors.textTertiary)
+        }
+        .width(AppSizes.fullWidth)
+        .alignItems(VerticalAlign.Center)
+
         TextArea({ placeholder: AppStrings.descriptionPlaceholder, text: this.description })
           .width(AppSizes.fullWidth)
           .height(AppSizes.textAreaHeight)
@@ -122,7 +154,7 @@ export struct ProductForm {
 
       // 分类：一组胶囊按钮，选中一个分类
       Column({ space: AppSizes.smallGap }) {
-        this.buildFieldLabel(AppStrings.categoryLabel)
+        this.buildFieldLabel(AppStrings.categoryLabel, false)
         Flex({ wrap: FlexWrap.Wrap, justifyContent: FlexAlign.Start }) {
           ForEach(AppStrings.categories, (category: string) => {
             Button(category)
@@ -157,7 +189,7 @@ export struct ProductForm {
       // 【讲解点】成色使用 Radio 单选：
       // 同一 group 下只能选中一个；onChange 只在 isChecked=true 时更新状态。
       Column({ space: AppSizes.smallGap }) {
-        this.buildFieldLabel(AppStrings.conditionLabel)
+        this.buildFieldLabel(AppStrings.conditionLabel, false)
         Row({ space: AppSizes.sectionGap }) {
           ForEach(AppStrings.conditions, (condition: string) => {
             Row({ space: AppSizes.tinyGap }) {
@@ -198,7 +230,7 @@ export struct ProductForm {
       // 【讲解点】包邮使用 Checkbox：
       // select 控制选中状态，onChange 把布尔值同步给父页面。
       Column({ space: AppSizes.smallGap }) {
-        this.buildFieldLabel(AppStrings.tradeMethodLabel)
+        this.buildFieldLabel(AppStrings.tradeMethodLabel, false)
         Row({ space: AppSizes.smallGap }) {
           Checkbox({
             name: AppConfig.freeShippingCheckboxName,
@@ -233,24 +265,44 @@ export struct ProductForm {
       // 数据库保存的是 book/digital/daily/sports 等 key；
       // getProductImage 把 key 转成 $r 本地 SVG 资源，避免在数据库中保存 Resource 对象。
       Column({ space: AppSizes.smallGap }) {
-        this.buildFieldLabel(AppStrings.imageLabel)
+        this.buildFieldLabel(AppStrings.imageLabel, false)
         List({ space: AppSizes.smallGap }) {
           ForEach(AppImages.presets, (imageKey: string) => {
             ListItem() {
-              Image(getProductImage(imageKey))
-                .width(AppSizes.presetImageSize)
-                .height(AppSizes.presetImageSize)
-                .objectFit(ImageFit.Cover)
-                .borderRadius(AppSizes.smallRadius)
-                .border({
-                  width: this.selectedImage === imageKey ?
-                    AppSizes.selectedBorderWidth : AppSizes.borderWidth,
-                  color: this.selectedImage === imageKey ?
-                    AppColors.primary : AppColors.border
-                })
-                .onClick(() => {
-                  this.selectedImage = imageKey;
-                })
+              Stack({ alignContent: Alignment.TopEnd }) {
+                Image(getProductImage(imageKey))
+                  .width(AppSizes.presetImageSize)
+                  .height(AppSizes.presetImageSize)
+                  .objectFit(ImageFit.Cover)
+                  .borderRadius(AppSizes.smallRadius)
+                  .border({
+                    width: this.selectedImage === imageKey ?
+                      AppSizes.selectedBorderWidth : AppSizes.borderWidth,
+                    color: this.selectedImage === imageKey ?
+                      AppColors.primary : AppColors.border
+                  })
+
+                if (this.selectedImage === imageKey) {
+                  Row() {
+                    Text(AppStrings.selectedCheck)
+                      .fontSize(AppSizes.fontCaption)
+                      .fontWeight(FontWeight.Bold)
+                      .fontColor(AppColors.textOnPrimary)
+                  }
+                  .width(AppSizes.presetCheckSize)
+                  .height(AppSizes.presetCheckSize)
+                  .justifyContent(FlexAlign.Center)
+                  .alignItems(VerticalAlign.Center)
+                  .backgroundColor(AppColors.primary)
+                  .borderRadius(AppSizes.presetCheckSize / 2)
+                  .margin({ top: AppSizes.tinyGap, right: AppSizes.tinyGap })
+                }
+              }
+              .width(AppSizes.presetImageSize)
+              .height(AppSizes.presetImageSize)
+              .onClick(() => {
+                this.selectedImage = imageKey;
+              })
             }
           }, (imageKey: string) => imageKey)
         }
@@ -309,9 +361,9 @@ export struct ProductForm {
     .alignItems(HorizontalAlign.Start)
   }
 
-  /** 表单标签统一字体样式：橙色圆点 + 标题 */
+  /** 表单标签统一字体样式：橙色圆点 + 标题；必填项追加红色星号 */
   @Builder
-  buildFieldLabel(label: string) {
+  buildFieldLabel(label: string, isRequired: boolean) {
     Row({ space: AppSizes.smallGap }) {
       Circle()
         .width(AppSizes.accentDotSize)
@@ -322,6 +374,13 @@ export struct ProductForm {
         .fontSize(AppSizes.fontBody)
         .fontWeight(FontWeight.Medium)
         .fontColor(AppColors.textPrimary)
+
+      if (isRequired) {
+        Text(AppStrings.requiredMark)
+          .fontSize(AppSizes.fontBody)
+          .fontWeight(FontWeight.Medium)
+          .fontColor(AppColors.danger)
+      }
     }
     .alignItems(VerticalAlign.Center)
   }

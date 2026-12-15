@@ -1,7 +1,7 @@
 import { common } from '@kit.AbilityKit';
 import { promptAction } from '@kit.ArkUI';
 import { AppColors, AppImages, AppSizes, AppStrings } from '../common/Constants';
-import { formatPrice, getProductImage } from '../common/ProductUtils';
+import { formatDateTime, formatPrice, getProductImage } from '../common/ProductUtils';
 import { PageHeader } from '../components/PageHeader';
 import { RdbUtils } from '../database/RdbUtils';
 import { createEmptyProduct, Product, ProductIdParams } from '../model/Product';
@@ -90,6 +90,15 @@ export struct ProductDetail {
     } finally {
       this.isLoading = false;
     }
+  }
+
+  /** 联系卖家：在售商品发送联系请求，已售商品给出明确提示 */
+  private handleContact(): void {
+    if (this.product.isSold) {
+      promptAction.showToast({ message: AppStrings.soldCannotContact });
+      return;
+    }
+    promptAction.showToast({ message: AppStrings.contactRequestSent });
   }
 
   build() {
@@ -274,9 +283,19 @@ export struct ProductDetail {
             .backgroundColor(AppColors.primaryLight)
             .borderRadius(AppSizes.pillRadius)
 
-          Text(AppStrings.sellerPrefix + this.product.sellerName)
-            .fontSize(AppSizes.fontBody)
-            .fontColor(AppColors.textTertiary)
+          Column({ space: AppSizes.tinyGap }) {
+            Text(AppStrings.sellerPrefix + this.product.sellerName)
+              .fontSize(AppSizes.fontBody)
+              .fontWeight(FontWeight.Medium)
+              .fontColor(AppColors.textPrimary)
+
+            if (this.product.createdAt > 0) {
+              Text(AppStrings.publishedAtPrefix + formatDateTime(this.product.createdAt))
+                .fontSize(AppSizes.fontCaption)
+                .fontColor(AppColors.textTertiary)
+            }
+          }
+          .alignItems(HorizontalAlign.Start)
         }
         .width(AppSizes.fullWidth)
         .alignItems(VerticalAlign.Center)
@@ -322,18 +341,19 @@ export struct ProductDetail {
   buildBottomBar() {
     Column() {
       Row() {
-        Button(AppStrings.contactSeller)
+        Button(this.product.isSold ?
+          AppStrings.soldContactDisabled : AppStrings.contactSeller)
           .width(AppSizes.fullWidth)
           .height(AppSizes.buttonHeight)
           .fontSize(AppSizes.fontSubtitle)
           .fontWeight(FontWeight.Medium)
-          .fontColor(AppColors.textOnPrimary)
-          .backgroundColor(AppColors.primary)
+          .fontColor(this.product.isSold ?
+            AppColors.soldTagText : AppColors.textOnPrimary)
+          .backgroundColor(this.product.isSold ?
+            AppColors.soldTagBackground : AppColors.primary)
           .borderRadius(AppSizes.pillRadius)
           .onClick(() => {
-            promptAction.showToast({
-              message: AppStrings.contactRequestSent
-            });
+            this.handleContact();
           })
       }
       .width(AppSizes.fullWidth)
